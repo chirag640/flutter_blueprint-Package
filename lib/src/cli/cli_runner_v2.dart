@@ -17,6 +17,7 @@ import 'commands/optimize_command_v2.dart';
 import 'commands/refactor_command.dart';
 import 'commands/share_command_v2.dart';
 import 'commands/update_command_v2.dart';
+import 'commands/upgrade_command.dart';
 import 'commands/add_feature_command_v2.dart';
 import 'commands/doctor_command.dart';
 import '../prompts/interactive_prompter.dart';
@@ -49,7 +50,8 @@ class CliRunnerV2 {
   /// Parses [arguments] and runs the appropriate command.
   Future<void> run(List<String> arguments) async {
     // Determine command early so we can suppress the banner on 'update'.
-    final commandName = _extractCommandName(arguments);
+    final rawCommandToken = _extractCommandName(arguments);
+    final commandName = rawCommandToken == 'sync' ? 'upgrade' : rawCommandToken;
     final isUpdateCommand = commandName == 'update';
 
     // Kick off the update check in the background — never block the user.
@@ -114,7 +116,7 @@ class CliRunnerV2 {
 
       // Strip ONLY the first occurrence of the command token so positional args
       // matching the command name (e.g., `flutter_blueprint init init`) survive.
-      final commandArgs = _stripFirstCommandToken(arguments, commandName);
+      final commandArgs = _stripFirstCommandToken(arguments, rawCommandToken);
       final ArgResults commandResults;
       try {
         commandResults = commandParser.parse(commandArgs);
@@ -363,6 +365,7 @@ class CliRunnerV2 {
       RefactorCommand(),
       ShareCommandV2(),
       UpdateCommandV2(),
+      UpgradeCommand(),
     ]);
 
     return registry;

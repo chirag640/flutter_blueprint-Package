@@ -1,10 +1,12 @@
 import '../../generator/feature_generator.dart';
+import '../../generator/json_model_generator.dart';
 import '../../utils/string_extensions.dart';
 
 /// Generates domain layer files (entities, repositories, use cases).
 class DomainLayerTemplate {
   static List<FileTemplate> generate({
     required String featureName,
+    JsonModelSchema? modelSchema,
   }) {
     final templates = <FileTemplate>[];
     final pascalName = featureName.toPascalCase();
@@ -12,7 +14,9 @@ class DomainLayerTemplate {
     // Entities
     templates.add(FileTemplate(
       relativePath: 'domain/entities/${featureName}_entity.dart',
-      content: _entityTemplate(featureName, pascalName),
+      content: modelSchema != null
+          ? JsonModelGenerator.renderEntity(pascalName, modelSchema)
+          : _entityTemplate(featureName, pascalName),
     ));
 
     // Repositories (abstract)

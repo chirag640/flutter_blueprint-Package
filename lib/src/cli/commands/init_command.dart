@@ -50,6 +50,13 @@ class InitCommand extends BaseCommand {
           help: 'Target platforms (comma-separated: mobile,web,desktop)')
       ..addOption('ci',
           help: 'CI/CD provider', allowed: ['github', 'gitlab', 'azure'])
+      ..addOption('router',
+          help: 'Routing strategy (navigator, go_router, getx)',
+          allowed: ['navigator', 'go_router', 'getx'])
+      ..addFlag('flavors',
+          help:
+              'Scaffold dev/staging/prod entry points and VS Code launch configs',
+          defaultsTo: null)
       ..addOption('graphql-client',
           help: 'GraphQL client library (none, graphql_flutter, ferry)',
           allowed: ['none', 'graphql_flutter', 'ferry'],
@@ -73,6 +80,10 @@ class InitCommand extends BaseCommand {
       ..addOption('output',
           abbr: 'o',
           help: 'Target parent directory (defaults to current directory)')
+      ..addFlag('force',
+          abbr: 'f',
+          negatable: false,
+          help: 'Overwrite target directory if it already exists')
       ..addFlag('yes',
           abbr: 'y', negatable: false, help: 'Skip confirmation prompts')
       ..addFlag('no-pub',
@@ -172,9 +183,14 @@ class InitCommand extends BaseCommand {
       // Resolve target path inside --output (if specified) or context directory.
       final outputRoot = _resolveOutputRoot(args, context);
       final targetPath = p.join(outputRoot, config.appName);
+      final overwrite = args['force'] as bool;
       final generator = _resolveGenerator(skipFlutterBootstrap);
 
-      final genResult = await generator.generate(config, targetPath);
+      final genResult = await generator.generate(
+        config,
+        targetPath,
+        overwrite: overwrite,
+      );
       if (genResult.isFailure) {
         return Result.failure(
           CommandError(
@@ -270,6 +286,9 @@ class InitCommand extends BaseCommand {
         includeEnv: true,
         includeApi: true,
         includeTests: true,
+        routingStrategy: stateMgmt == StateManagement.getx
+            ? RoutingStrategy.getx
+            : RoutingStrategy.navigator,
         includeAiGovernance: true,
         aiGovernanceLevel: AIGovernanceLevel.minimal,
       );
@@ -446,6 +465,9 @@ class InitCommand extends BaseCommand {
       includeThemeMode: features['theme_mode']!,
       includeAccessibility: features['accessibility']!,
       graphqlClient: graphqlClient,
+      routingStrategy: stateMgmt == StateManagement.getx
+          ? RoutingStrategy.getx
+          : RoutingStrategy.navigator,
       includeAiGovernance: includeAiGovernance,
       aiGovernanceLevel: aiGovernanceLevel,
       aiCiMode: aiCiMode,
@@ -518,8 +540,13 @@ class InitCommand extends BaseCommand {
 
     final outputRoot = _resolveOutputRoot(args, context);
     final targetPath = p.join(outputRoot, config.appName);
+    final overwrite = args['force'] as bool;
     final generator = _resolveGenerator(skipFlutterBootstrap);
-    final genResult = await generator.generate(config, targetPath);
+    final genResult = await generator.generate(
+      config,
+      targetPath,
+      overwrite: overwrite,
+    );
     if (genResult.isFailure) {
       return Result.failure(
         CommandError(
@@ -567,8 +594,13 @@ class InitCommand extends BaseCommand {
       final aiGovernanceLevelArg = results['ai-governance-level'] as String?;
       final aiCiModeArg = results['ai-ci-mode'] as String?;
       final aiOwnerArg = results['ai-owner'] as String?;
+      final routerArg = results['router'] as String?;
+      final flavorsArg = results['flavors'] as bool?;
 
       return sharedConfig.toBlueprintConfig(appName).copyWith(
+            routingStrategy:
+                routerArg != null ? RoutingStrategy.parse(routerArg) : null,
+            includeFlavors: flavorsArg,
             includeAiGovernance: includeAiGovernanceArg,
             aiGovernanceLevel: aiGovernanceLevelArg != null
                 ? AIGovernanceLevel.parse(aiGovernanceLevelArg)
@@ -602,6 +634,7 @@ class InitCommand extends BaseCommand {
     final platformsArg = results['platforms'] as String?;
     final analyticsArg = results['analytics'] as String?;
     final graphqlArg = results['graphql-client'] as String? ?? 'none';
+    final routerArg = results['router'] as String?;
 
     // Apply preset baselines so developers can scaffold in one short command
     // (`--preset quick|standard|enterprise`) while still overriding any flag.
@@ -636,6 +669,12 @@ class InitCommand extends BaseCommand {
     }
 
     final graphqlClient = GraphqlClient.parse(graphqlArg);
+    final routingStrategy = routerArg != null
+        ? RoutingStrategy.parse(routerArg)
+        : (stateMgmt == StateManagement.getx
+            ? RoutingStrategy.getx
+            : RoutingStrategy.navigator);
+    final includeFlavors = _resolveBool(results, 'flavors', isEnterprisePreset);
     final includeAiGovernance =
         _resolveBool(results, 'with-ai-governance', true);
     final aiGovernanceLevelArg = results['ai-governance-level'] as String?;
@@ -682,6 +721,8 @@ class InitCommand extends BaseCommand {
       includeThemeMode: _resolveBool(results, 'theme-mode', false),
       includeAccessibility: _resolveBool(results, 'a11y', isEnterprisePreset),
       graphqlClient: graphqlClient,
+      routingStrategy: routingStrategy,
+      includeFlavors: includeFlavors,
       includeAiGovernance: includeAiGovernance,
       aiGovernanceLevel: aiGovernanceLevel,
       aiCiMode: aiCiMode,
@@ -705,8 +746,10 @@ class InitCommand extends BaseCommand {
       '   Platforms: ${config.platforms.map((p) => p.label).join(', ')}',
     );
     logger.info('   State management: ${config.stateManagement.label}');
+    logger.info('   Routing: ${config.routingStrategy.label}');
     logger.info('   GraphQL: ${config.graphqlClient.label}');
     logger.info('   CI/CD: ${config.ciProvider.label}');
+    _printFeatureFlag(logger, 'Multi-flavors', config.includeFlavors);
     _printFeatureFlag(logger, 'Theme', config.includeTheme);
     _printFeatureFlag(logger, 'Localization', config.includeLocalization);
     _printFeatureFlag(logger, 'Environment', config.includeEnv);

@@ -170,6 +170,8 @@ class ShareCommandV2 extends BaseCommand {
         includeThemeMode: cfg.includeThemeMode,
         includeAccessibility: cfg.includeAccessibility,
         graphqlClient: cfg.graphqlClient,
+        routingStrategy: cfg.routingStrategy,
+        includeFlavors: cfg.includeFlavors,
         includeAiGovernance: cfg.includeAiGovernance,
         aiGovernanceLevel: cfg.aiGovernanceLevel,
         aiCiMode: cfg.aiCiMode,

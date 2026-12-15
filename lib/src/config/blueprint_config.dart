@@ -22,6 +22,39 @@ enum StateManagement {
   }
 }
 
+/// Supported routing strategies.
+enum RoutingStrategy {
+  /// Standard Flutter Navigator 1.0 (`onGenerateRoute` + `AppRouter`).
+  navigator,
+
+  /// Declarative `go_router` with typed route paths and auth redirect guards.
+  goRouter,
+
+  /// GetX `GetMaterialApp` + `GetPage` routing (`AppPages`).
+  getx;
+
+  String get label => switch (this) {
+        RoutingStrategy.navigator => 'navigator',
+        RoutingStrategy.goRouter => 'go_router',
+        RoutingStrategy.getx => 'getx',
+      };
+
+  /// Parses CLI or YAML routing identifiers (`navigator`, `go_router`, `getx`).
+  static RoutingStrategy parse(String value) {
+    final normalized =
+        value.trim().toLowerCase().replaceAll('_', '').replaceAll('-', '');
+    for (final candidate in RoutingStrategy.values) {
+      if (candidate.name.toLowerCase() == normalized ||
+          candidate.label.replaceAll('_', '').toLowerCase() == normalized) {
+        return candidate;
+      }
+    }
+    throw ArgumentError(
+      'Unsupported router: $value. Use: navigator, go_router, getx',
+    );
+  }
+}
+
 /// Supported GraphQL client libraries.
 enum GraphqlClient {
   /// No GraphQL support — use REST/Dio only.
@@ -234,6 +267,8 @@ class BlueprintConfig {
     this.includeThemeMode = false,
     this.includeAccessibility = false,
     this.graphqlClient = GraphqlClient.none,
+    this.routingStrategy = RoutingStrategy.navigator,
+    this.includeFlavors = false,
     this.includeAiGovernance = false,
     this.aiGovernanceLevel = AIGovernanceLevel.full,
     this.aiCiMode = AICiMode.advisory,
@@ -307,6 +342,13 @@ class BlueprintConfig {
   /// The GraphQL client library to scaffold, or [GraphqlClient.none] for REST-only projects.
   final GraphqlClient graphqlClient;
 
+  /// Routing library strategy for the generated application.
+  final RoutingStrategy routingStrategy;
+
+  /// Whether to scaffold multi-flavor entry points (`dev`, `staging`, `prod`),
+  /// `dart-define-from-file` JSON configs, and `.vscode/launch.json`.
+  final bool includeFlavors;
+
   /// Whether to scaffold AI governance files (.github, .cursor, docs, hooks).
   final bool includeAiGovernance;
 
@@ -375,6 +417,8 @@ class BlueprintConfig {
     bool? includeThemeMode,
     bool? includeAccessibility,
     GraphqlClient? graphqlClient,
+    RoutingStrategy? routingStrategy,
+    bool? includeFlavors,
     bool? includeAiGovernance,
     AIGovernanceLevel? aiGovernanceLevel,
     AICiMode? aiCiMode,
@@ -405,6 +449,8 @@ class BlueprintConfig {
       includeThemeMode: includeThemeMode ?? this.includeThemeMode,
       includeAccessibility: includeAccessibility ?? this.includeAccessibility,
       graphqlClient: graphqlClient ?? this.graphqlClient,
+      routingStrategy: routingStrategy ?? this.routingStrategy,
+      includeFlavors: includeFlavors ?? this.includeFlavors,
       includeAiGovernance: includeAiGovernance ?? this.includeAiGovernance,
       aiGovernanceLevel: aiGovernanceLevel ?? this.aiGovernanceLevel,
       aiCiMode: aiCiMode ?? this.aiCiMode,
@@ -440,6 +486,8 @@ class BlueprintConfig {
       }),
       'api_config': apiConfig.toMap(),
       'graphql_client': graphqlClient.label,
+      'routing_strategy': routingStrategy.label,
+      if (includeFlavors) 'flavors': includeFlavors,
       'ai_governance': {
         'enabled': includeAiGovernance,
         'level': aiGovernanceLevel.label,
@@ -519,6 +567,19 @@ class BlueprintConfig {
       graphqlClient: map.containsKey('graphql_client')
           ? GraphqlClient.parse((map['graphql_client'] ?? 'none') as String)
           : GraphqlClient.none,
+      routingStrategy: map.containsKey('routing_strategy')
+          ? RoutingStrategy.parse(
+              (map['routing_strategy'] ?? 'navigator') as String,
+            )
+          : (StateManagement.parse(
+                      (map['state_management'] ?? 'provider') as String) ==
+                  StateManagement.getx
+              ? RoutingStrategy.getx
+              : RoutingStrategy.navigator),
+      includeFlavors: _readBool(
+        map['flavors'] ?? features['flavors'],
+        fallback: false,
+      ),
       includeAiGovernance: _readBool(
         aiGovernance['enabled'] ?? features['ai_governance'],
         fallback: false,

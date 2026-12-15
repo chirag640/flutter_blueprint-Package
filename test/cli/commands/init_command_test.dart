@@ -246,6 +246,40 @@ void main() {
         expect(sequencedPrompter.chooseCallCount, equals(2));
         expect(sequencedPrompter.confirmCallCount, equals(1));
       });
+
+      test('passes --force overwrite, --router go_router, and --flavors',
+          () async {
+        mockGenerator.mockGenerateResult = Result.success(
+          GenerationResult(
+            filesGenerated: 60,
+            targetPath: '$workingDir/pro_app',
+          ),
+        );
+
+        final parser = ArgParser();
+        command.configureArgs(parser);
+        final args = parser.parse([
+          'pro_app',
+          '--state',
+          'riverpod',
+          '--router',
+          'go_router',
+          '--flavors',
+          '--force',
+          '--no-pub',
+          '--yes',
+        ]);
+
+        final result = await command.execute(args, createContext());
+
+        expect(result.isSuccess, isTrue);
+        expect(mockGenerator.lastOverwrite, isTrue);
+        expect(
+          mockGenerator.lastConfig?.routingStrategy,
+          RoutingStrategy.goRouter,
+        );
+        expect(mockGenerator.lastConfig?.includeFlavors, isTrue);
+      });
     });
   });
 }

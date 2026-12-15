@@ -565,6 +565,119 @@ void main() {
       expect(config.appName, equals('test_app'));
       expect(config.stateManagement, equals(StateManagement.riverpod));
     });
+
+    test('overwrites existing non-empty directory only when overwrite is true',
+        () async {
+      final config = BlueprintConfig(
+        appName: 'overwrite_app',
+        stateManagement: StateManagement.provider,
+        platforms: [TargetPlatform.mobile],
+        includeTheme: false,
+        includeLocalization: false,
+        includeEnv: false,
+        includeApi: false,
+        includeTests: false,
+      );
+
+      final targetPath = p.join(tempDir.path, 'overwrite_app');
+      await Directory(targetPath).create(recursive: true);
+      await File(p.join(targetPath, 'stale.txt')).writeAsString('stale');
+
+      final firstAttempt = await generator.generate(config, targetPath);
+      expect(firstAttempt.isFailure, isTrue);
+      expect(File(p.join(targetPath, 'stale.txt')).existsSync(), isTrue);
+
+      final forced = await generator.generate(
+        config,
+        targetPath,
+        overwrite: true,
+      );
+      expect(forced.isSuccess, isTrue);
+      expect(File(p.join(targetPath, 'stale.txt')).existsSync(), isFalse);
+      expect(File(p.join(targetPath, 'pubspec.yaml')).existsSync(), isTrue);
+    });
+
+    test('scaffolds go_router with AuthRedirectGuard and MaterialApp.router',
+        () async {
+      final config = BlueprintConfig(
+        appName: 'go_router_app',
+        stateManagement: StateManagement.riverpod,
+        platforms: [TargetPlatform.mobile],
+        includeTheme: true,
+        includeLocalization: false,
+        includeEnv: false,
+        includeApi: true,
+        includeTests: true,
+        routingStrategy: RoutingStrategy.goRouter,
+      );
+
+      final targetPath = p.join(tempDir.path, 'go_router_app');
+      final result = await generator.generate(config, targetPath);
+
+      expect(result.isSuccess, isTrue);
+
+      final pubspec =
+          File(p.join(targetPath, 'pubspec.yaml')).readAsStringSync();
+      final appRouter = File(
+        p.join(targetPath, 'lib', 'core', 'routing', 'app_router.dart'),
+      ).readAsStringSync();
+      final routeGuard = File(
+        p.join(targetPath, 'lib', 'core', 'routing', 'route_guard.dart'),
+      ).readAsStringSync();
+      final appDart =
+          File(p.join(targetPath, 'lib', 'app', 'app.dart')).readAsStringSync();
+
+      expect(pubspec, contains('go_router:'));
+      expect(appRouter, contains('GoRouter('));
+      expect(routeGuard, contains('AuthRedirectGuard'));
+      expect(appDart, contains('MaterialApp.router('));
+      expect(appDart, contains('routerConfig: AppRouter.router'));
+    });
+
+    test('scaffolds multi-flavor entry points, json configs, and vscode launch',
+        () async {
+      final config = BlueprintConfig(
+        appName: 'flavor_app',
+        stateManagement: StateManagement.bloc,
+        platforms: [TargetPlatform.mobile],
+        includeTheme: false,
+        includeLocalization: false,
+        includeEnv: false,
+        includeApi: false,
+        includeTests: false,
+        includeFlavors: true,
+      );
+
+      final targetPath = p.join(tempDir.path, 'flavor_app');
+      final result = await generator.generate(config, targetPath);
+
+      expect(result.isSuccess, isTrue);
+      expect(
+        File(p.join(targetPath, 'lib', 'core', 'config', 'app_flavor.dart'))
+            .existsSync(),
+        isTrue,
+      );
+      expect(
+        File(p.join(targetPath, 'lib', 'main_dev.dart')).existsSync(),
+        isTrue,
+      );
+      expect(
+        File(p.join(targetPath, 'lib', 'main_staging.dart')).existsSync(),
+        isTrue,
+      );
+      expect(
+        File(p.join(targetPath, 'lib', 'main_prod.dart')).existsSync(),
+        isTrue,
+      );
+      expect(
+        File(p.join(targetPath, 'config', 'dev.json')).existsSync(),
+        isTrue,
+      );
+      final launch =
+          File(p.join(targetPath, '.vscode', 'launch.json')).readAsStringSync();
+      expect(launch, contains('--dart-define-from-file=config/dev.json'));
+      expect(launch, contains('lib/main_prod.dart'));
+    });
   }, timeout: const Timeout(Duration(minutes: 8)));
 
   group('GenerationResult', () {

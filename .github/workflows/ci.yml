@@ -41,3 +41,50 @@ jobs:
 
       - name: Validate package publish dry-run
         run: dart pub publish --dry-run
+
+  generated-project-smoke:
+    name: Smoke Compile & Test (${{ matrix.name }})
+    needs: quality-gates
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: provider_rest
+            flags: '-s provider -p mobile --api --router navigator --tests'
+          - name: riverpod_ferry_go_router
+            flags: '-s riverpod -p mobile --graphql-client ferry --hive --router go_router --tests'
+          - name: bloc_firebase_flavors
+            flags: '-s bloc -p mobile --analytics firebase --flavors --tests'
+          - name: getx_full
+            flags: '-s getx -p mobile --graphql-client graphql_flutter --hive --websocket --media --social-auth --theme-mode --a11y --tests'
+          - name: universal_web
+            flags: '-s riverpod -p mobile,web --hive --a11y --tests'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install CLI package dependencies
+        run: dart pub get
+
+      - name: Scaffold ${{ matrix.name }} project
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke"
+          dart run bin/flutter_blueprint.dart init smoke_app -y --no-pub -o "$RUNNER_TEMP/smoke" ${{ matrix.flags }}
+
+      - name: Run flutter pub get, codegen, analyze, and test
+        working-directory: ${{ runner.temp }}/smoke/smoke_app
+        run: |
+          flutter pub get
+          if grep -q "build_runner:" pubspec.yaml; then
+            dart run build_runner build --delete-conflicting-outputs
+          fi
+          flutter analyze
+          flutter test

@@ -41,7 +41,7 @@ The `test/` directory mirrors `lib/src/` and is grouped by verification scope:
 | Test Suite | Location | Purpose | Network / Flutter SDK Required? |
 | --- | --- | --- | --- |
 | Core abstractions | `test/core/` | `Result`, `BlueprintException`, `ServiceLocator` | No |
-| CLI & commands | `test/cli/` | `CliRunnerV2`, `CommandRegistry`, `InitCommand`, `DoctorCommand` | No (uses mocks / fake runner) |
+| CLI & commands | `test/cli/` | `CliRunnerV2`, `CommandRegistry`, `InitCommand`, `UpgradeCommand`, `DoctorCommand` | No (uses mocks / fake runner) |
 | Config & manifests | `test/flutter_blueprint_test.dart`, `test/src/config/` | `BlueprintConfig`, `SharedBlueprintConfig`, `ConfigRepository`, `PerformanceConfig` | No |
 | Generators & templates | `test/generator/`, `test/templates/`, `test/src/generator/` | `ProjectGenerator` (`runFlutterBootstrap: false`), `FeatureGenerator`, `TemplateRegistry`, `SharedComponents` | No |
 | Analyzers & refactoring | `test/src/analyzer/`, `test/src/refactoring/` | `BundleSizeAnalyzer`, `PerformanceAnalyzer`, `QualityIssue`, `RefactoringTypes` | No |

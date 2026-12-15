@@ -13,6 +13,7 @@ import '../templates/push_notification_templates.dart';
 import '../templates/social_auth_templates.dart';
 import '../templates/theme_mode_templates.dart';
 import '../templates/websocket_templates.dart';
+import 'routing_and_flavor_scaffolder.dart';
 
 /// Composes optional feature templates and injects required `pubspec.yaml`
 /// dependencies uniformly across all platform and state-management bundles.
@@ -211,6 +212,14 @@ class FeatureOverlayBuilder {
         result.add(GeneratedFile(path: entry.key, content: entry.value));
       }
     }
+
+    // 4. Declarative go_router routing & multi-flavor scaffolding.
+    RoutingAndFlavorScaffolder.apply(
+      config: config,
+      files: result,
+      existingPaths: existingPaths,
+      extraDependencies: extraDependencies,
+    );
 
     // Inject missing dependencies into pubspec.yaml if present.
     if (extraDependencies.isNotEmpty || extraDevDependencies.isNotEmpty) {

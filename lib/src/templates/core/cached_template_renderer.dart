@@ -83,6 +83,8 @@ class CachedTemplateRenderer implements ITemplateRenderer {
       'platforms': config.platforms.map((p) => p.name).toList()..sort(),
       'stateManagement': config.stateManagement.name,
       'graphqlClient': config.graphqlClient.name,
+      'routingStrategy': config.routingStrategy.name,
+      'includeFlavors': config.includeFlavors,
       'includeTheme': config.includeTheme,
       'includeLocalization': config.includeLocalization,
       'includeEnv': config.includeEnv,

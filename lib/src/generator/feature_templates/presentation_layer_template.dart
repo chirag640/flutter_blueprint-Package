@@ -1,5 +1,6 @@
 import '../../config/blueprint_config.dart';
 import '../../generator/feature_generator.dart';
+import '../../generator/json_model_generator.dart';
 import '../../utils/string_extensions.dart';
 
 /// Generates presentation layer files (pages, widgets, state management).
@@ -7,6 +8,10 @@ class PresentationLayerTemplate {
   static List<FileTemplate> generate({
     required String featureName,
     required StateManagement stateManagement,
+    bool includeData = true,
+    bool includeDomain = true,
+    bool includeApi = false,
+    JsonModelSchema? modelSchema,
   }) {
     final templates = <FileTemplate>[];
     final pascalName = featureName.toPascalCase();
@@ -20,7 +25,11 @@ class PresentationLayerTemplate {
     // Widgets
     templates.add(FileTemplate(
       relativePath: 'presentation/widgets/${featureName}_list_item.dart',
-      content: _listItemWidgetTemplate(featureName, pascalName),
+      content: _listItemWidgetTemplate(
+        featureName,
+        pascalName,
+        modelSchema: modelSchema,
+      ),
     ));
 
     // State management files
@@ -29,7 +38,13 @@ class PresentationLayerTemplate {
         templates.addAll(_generateProviderFiles(featureName, pascalName));
         break;
       case StateManagement.riverpod:
-        templates.addAll(_generateRiverpodFiles(featureName, pascalName));
+        templates.addAll(_generateRiverpodFiles(
+          featureName,
+          pascalName,
+          includeData: includeData,
+          includeDomain: includeDomain,
+          includeApi: includeApi,
+        ));
         break;
       case StateManagement.bloc:
         templates.addAll(_generateBlocFiles(featureName, pascalName));
@@ -486,7 +501,18 @@ class ${pascalName}Binding extends Bindings {
     );''';
   }
 
-  static String _listItemWidgetTemplate(String featureName, String pascalName) {
+  static String _listItemWidgetTemplate(
+    String featureName,
+    String pascalName, {
+    JsonModelSchema? modelSchema,
+  }) {
+    final titleExpr = modelSchema != null
+        ? "'\${item.${modelSchema.displayTitleField.dartName}}'"
+        : 'item.name';
+    final subtitleExpr = modelSchema != null
+        ? "'${modelSchema.displaySubtitleField.dartName}: \${item.${modelSchema.displaySubtitleField.dartName}}'"
+        : "'ID: \${item.id}'";
+
     return '''
 import 'package:flutter/material.dart';
 
@@ -508,8 +534,8 @@ class ${pascalName}ListItem extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: ListTile(
-        title: Text(item.name),
-        subtitle: Text('ID: \${item.id}'),
+        title: Text($titleExpr),
+        subtitle: Text($subtitleExpr),
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
       ),
@@ -574,21 +600,101 @@ class ${pascalName}Provider extends ChangeNotifier {
   }
 
   static List<FileTemplate> _generateRiverpodFiles(
-      String featureName, String pascalName) {
+    String featureName,
+    String pascalName, {
+    required bool includeData,
+    required bool includeDomain,
+    required bool includeApi,
+  }) {
     return [
       FileTemplate(
         relativePath: 'presentation/provider/${featureName}_provider.dart',
-        content: _riverpodProviderTemplate(featureName, pascalName),
+        content: _riverpodProviderTemplate(
+          featureName,
+          pascalName,
+          includeData: includeData,
+          includeDomain: includeDomain,
+          includeApi: includeApi,
+        ),
       ),
     ];
   }
 
   static String _riverpodProviderTemplate(
-      String featureName, String pascalName) {
+    String featureName,
+    String pascalName, {
+    required bool includeData,
+    required bool includeDomain,
+    required bool includeApi,
+  }) {
     final camelName = featureName.toCamelCase();
+    final wireDataDi = includeData && includeDomain;
+    final extraImports = StringBuffer();
+    if (wireDataDi) {
+      extraImports
+        ..writeln(
+          "import 'package:shared_preferences/shared_preferences.dart';",
+        )
+        ..writeln(
+          "import '../../data/datasources/${featureName}_local_data_source.dart';",
+        );
+      if (includeApi) {
+        extraImports
+          ..writeln("import 'package:dio/dio.dart';")
+          ..writeln(
+            "import '../../data/datasources/${featureName}_remote_data_source.dart';",
+          );
+      }
+      extraImports.writeln(
+        "import '../../data/repositories/${featureName}_repository_impl.dart';",
+      );
+    }
+
+    final repositoryProviderBlock = wireDataDi
+        ? '''
+/// Overridable SharedPreferences dependency for $pascalName local storage.
+final ${camelName}SharedPrefsProvider = Provider<SharedPreferences>((ref) {
+  throw UnimplementedError(
+    'Override ${camelName}SharedPrefsProvider in ProviderScope.',
+  );
+});
+
+/// Local data source provider for $pascalName.
+final ${camelName}LocalDataSourceProvider =
+    Provider<${pascalName}LocalDataSource>((ref) {
+  return ${pascalName}LocalDataSourceImpl(ref.watch(${camelName}SharedPrefsProvider));
+});
+${includeApi ? '''
+/// Dio HTTP client provider for $pascalName remote requests.
+final ${camelName}DioProvider = Provider<Dio>((ref) => Dio());
+
+/// Remote data source provider for $pascalName.
+final ${camelName}RemoteDataSourceProvider =
+    Provider<${pascalName}RemoteDataSource>((ref) {
+  return ${pascalName}RemoteDataSourceImpl(ref.watch(${camelName}DioProvider));
+});
+''' : ''}
+/// Concrete repository provider wired to ${includeApi ? 'remote & local' : 'local'} data sources.
+final ${camelName}RepositoryProvider = Provider<${pascalName}Repository>((ref) {
+  return ${pascalName}RepositoryImpl(
+${includeApi ? '    remoteDataSource: ref.watch(${camelName}RemoteDataSourceProvider),\n' : ''}    localDataSource: ref.watch(${camelName}LocalDataSourceProvider),
+  );
+});'''
+        : '''
+/// Contract provider for injecting the repository implementation.
+///
+/// Override this in `ProviderScope` with your concrete repository.
+final ${camelName}RepositoryProvider = Provider<${pascalName}Repository>((ref) {
+  throw StateError(
+    'No ${pascalName}Repository provided. '
+    'Override ${camelName}RepositoryProvider in ProviderScope.',
+  );
+});''';
+
     return '''
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+${extraImports.toString().trimRight()}
 
 import '../../domain/entities/${featureName}_entity.dart';
 import '../../domain/repositories/${featureName}_repository.dart';
@@ -627,15 +733,7 @@ class ${pascalName}Notifier extends StateNotifier<${pascalName}State> {
   }
 }
 
-/// Contract provider for injecting the repository implementation.
-///
-/// Override this in `ProviderScope` with your concrete repository.
-final ${camelName}RepositoryProvider = Provider<${pascalName}Repository>((ref) {
-  throw StateError(
-    'No ${pascalName}Repository provided. '
-    'Override ${camelName}RepositoryProvider in ProviderScope.',
-  );
-});
+$repositoryProviderBlock
 
 /// Use case provider wired through the repository provider.
 final ${camelName}GetListUseCaseProvider = Provider<Get${pascalName}List>((ref) {

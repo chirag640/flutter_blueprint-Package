@@ -78,8 +78,9 @@ class ProjectGenerator {
   /// Returns a [Result] instead of throwing exceptions or calling exit().
   Future<Result<GenerationResult, ProjectGenerationError>> generate(
     BlueprintConfig config,
-    String targetPath,
-  ) async {
+    String targetPath, {
+    bool overwrite = false,
+  }) async {
     try {
       // Validate app name
       InputValidator.validatePackageName(config.appName, fieldName: 'App name');
@@ -88,8 +89,9 @@ class ProjectGenerator {
 
       _logger.info('🚀 Generating project structure...');
 
-      // Prepare directory
-      await _ioUtils.prepareTargetDirectory(validatedPath);
+      // Prepare directory (clears target only when explicit overwrite requested)
+      await _ioUtils.prepareTargetDirectory(validatedPath,
+          overwrite: overwrite);
 
       // Select template
       final renderer = _registry.selectFor(config);

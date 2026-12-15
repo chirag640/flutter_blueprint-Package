@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter_blueprint/src/config/api_config.dart';
 import 'package:flutter_blueprint/src/config/blueprint_config.dart';
 import 'package:flutter_blueprint/src/generator/feature_generator.dart';
 import 'package:flutter_blueprint/src/utils/io_utils.dart';
@@ -441,6 +442,137 @@ class RouteNames {
         isFalse,
         reason: 'Router should not contain any reference to the new feature',
       );
+    });
+
+    test('generates feature unit tests and wires Riverpod repository DI',
+        () async {
+      final config = BlueprintConfig(
+        appName: 'di_app',
+        platforms: [TargetPlatform.mobile],
+        stateManagement: StateManagement.riverpod,
+        includeTheme: true,
+        includeLocalization: false,
+        includeEnv: true,
+        includeApi: true,
+        includeTests: true,
+        apiConfig: ApiConfig.laravel,
+      );
+
+      await generator.generate(
+        featureName: 'invoice',
+        config: config,
+        targetPath: tempDir.path,
+        includeData: true,
+        includeDomain: true,
+        includePresentation: true,
+        includeApi: true,
+        updateRouter: false,
+      );
+
+      final modelTest = File(
+        '${tempDir.path}/test/features/invoice/data/models/invoice_model_test.dart',
+      );
+      final useCaseTest = File(
+        '${tempDir.path}/test/features/invoice/domain/usecases/get_invoice_list_test.dart',
+      );
+      final providerFile = File(
+        '${tempDir.path}/lib/features/invoice/presentation/provider/invoice_provider.dart',
+      );
+      final remoteFile = File(
+        '${tempDir.path}/lib/features/invoice/data/datasources/invoice_remote_data_source.dart',
+      );
+
+      expect(modelTest.existsSync(), isTrue);
+      expect(useCaseTest.existsSync(), isTrue);
+      expect(
+        await providerFile.readAsString(),
+        contains('InvoiceRepositoryImpl'),
+      );
+      expect(
+        await remoteFile.readAsString(),
+        contains("static const String _dataPath = 'data';"),
+      );
+    });
+
+    test('infers typed fields from --model-json and updates GoRouter',
+        () async {
+      final jsonFile = File('${tempDir.path}/product.json');
+      await jsonFile.writeAsString(
+        '{"id": 101, "title": "Widget", "unit_price": 19.5, "in_stock": true, "tags": ["new"]}',
+      );
+
+      final routingDir = Directory('${tempDir.path}/lib/core/routing');
+      await routingDir.create(recursive: true);
+      await File('${routingDir.path}/route_names.dart').writeAsString('''
+abstract final class RouteNames {
+  static const String home = '/';
+}
+''');
+      await File('${routingDir.path}/app_router.dart').writeAsString('''
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'route_names.dart';
+
+class AppRouter {
+  static const String home = RouteNames.home;
+
+  static final GoRouter router = GoRouter(
+    initialLocation: RouteNames.home,
+    routes: <RouteBase>[
+      GoRoute(
+        path: RouteNames.home,
+        name: 'home',
+        builder: (context, state) => const Scaffold(),
+      ),
+    ],
+    errorBuilder: (context, state) => const Scaffold(),
+  );
+}
+''');
+
+      final config = BlueprintConfig(
+        appName: 'shop_app',
+        platforms: [TargetPlatform.mobile],
+        stateManagement: StateManagement.bloc,
+        includeTheme: true,
+        includeLocalization: false,
+        includeEnv: false,
+        includeApi: false,
+        includeTests: true,
+        routingStrategy: RoutingStrategy.goRouter,
+      );
+
+      await generator.generate(
+        featureName: 'product',
+        config: config,
+        targetPath: tempDir.path,
+        includeData: true,
+        includeDomain: true,
+        includePresentation: true,
+        includeApi: false,
+        modelJsonPath: jsonFile.path,
+      );
+
+      final entity = await File(
+        '${tempDir.path}/lib/features/product/domain/entities/product_entity.dart',
+      ).readAsString();
+      final model = await File(
+        '${tempDir.path}/lib/features/product/data/models/product_model.dart',
+      ).readAsString();
+      final router =
+          await File('${routingDir.path}/app_router.dart').readAsString();
+      final routeNames =
+          await File('${routingDir.path}/route_names.dart').readAsString();
+
+      expect(entity, contains('final int id;'));
+      expect(entity, contains('final double unitPrice;'));
+      expect(entity, contains('final bool inStock;'));
+      expect(entity, contains('final List<String> tags;'));
+      expect(model, contains("json['unit_price']"));
+      expect(model, contains("'in_stock': inStock"));
+      expect(routeNames, contains("static const String product = '/product';"));
+      expect(router, contains('const ProductPage()'));
+      expect(router, contains('path: RouteNames.product'));
     });
   });
 }

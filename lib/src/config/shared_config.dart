@@ -108,6 +108,8 @@ class SharedBlueprintConfig {
       includeThemeMode: defaults.includeThemeMode,
       includeAccessibility: defaults.includeAccessibility,
       graphqlClient: defaults.graphqlClient,
+      routingStrategy: defaults.routingStrategy,
+      includeFlavors: defaults.includeFlavors,
       includeAiGovernance: defaults.includeAiGovernance,
       aiGovernanceLevel: defaults.aiGovernanceLevel,
       aiCiMode: defaults.aiCiMode,
@@ -159,6 +161,8 @@ class SharedConfigDefaults {
   final bool includeThemeMode;
   final bool includeAccessibility;
   final GraphqlClient graphqlClient;
+  final RoutingStrategy routingStrategy;
+  final bool includeFlavors;
   final bool includeAiGovernance;
   final AIGovernanceLevel aiGovernanceLevel;
   final AICiMode aiCiMode;
@@ -186,6 +190,8 @@ class SharedConfigDefaults {
     this.includeThemeMode = false,
     this.includeAccessibility = false,
     this.graphqlClient = GraphqlClient.none,
+    this.routingStrategy = RoutingStrategy.navigator,
+    this.includeFlavors = false,
     this.includeAiGovernance = true,
     this.aiGovernanceLevel = AIGovernanceLevel.full,
     this.aiCiMode = AICiMode.advisory,
@@ -239,6 +245,16 @@ class SharedConfigDefaults {
       graphqlClient: GraphqlClient.parse(
         yaml['graphql_client'] as String? ?? 'none',
       ),
+      routingStrategy: yaml.containsKey('routing_strategy')
+          ? RoutingStrategy.parse(
+              yaml['routing_strategy'] as String? ?? 'navigator',
+            )
+          : (StateManagement.parse(
+                      yaml['state_management'] as String? ?? 'provider') ==
+                  StateManagement.getx
+              ? RoutingStrategy.getx
+              : RoutingStrategy.navigator),
+      includeFlavors: yaml['include_flavors'] as bool? ?? false,
       includeAiGovernance: aiEnabled ?? true,
       aiGovernanceLevel: AIGovernanceLevel.parse(
         aiLevel ?? 'full',
@@ -274,6 +290,8 @@ class SharedConfigDefaults {
       if (includeAccessibility) 'include_accessibility': includeAccessibility,
       if (graphqlClient != GraphqlClient.none)
         'graphql_client': graphqlClient.label,
+      'routing_strategy': routingStrategy.label,
+      if (includeFlavors) 'include_flavors': includeFlavors,
       'ai_governance': includeAiGovernance,
       'ai_governance_level': aiGovernanceLevel.label,
       'ai_ci_mode': aiCiMode.label,

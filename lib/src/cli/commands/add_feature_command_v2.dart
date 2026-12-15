@@ -36,7 +36,10 @@ class AddFeatureCommandV2 extends BaseCommand {
       '    --domain / --no-domain        Domain layer (default: on)\n'
       '    --presentation / --no-presentation  Presentation layer (default: on)\n'
       '    --api                         Include API integration\n'
-      '    --router / --no-router        Update app_router.dart (default: on)';
+      '    --router / --no-router        Update app_router.dart (default: on)\n'
+      '    --tests / --no-tests          Generate unit tests (default: from blueprint.yaml)\n'
+      '    --model-json <file.json>      Infer typed entity/model from JSON sample\n'
+      '    --freezed                     Generate @freezed model with --model-json';
 
   @override
   void configureArgs(ArgParser parser) {
@@ -52,7 +55,15 @@ class AddFeatureCommandV2 extends BaseCommand {
           help: 'Include API integration (remote data source)',
           defaultsTo: false)
       ..addFlag('router',
-          help: 'Update app_router.dart with new route', defaultsTo: null);
+          help: 'Update app_router.dart with new route', defaultsTo: null)
+      ..addFlag('tests',
+          help: 'Generate unit tests for the new feature', defaultsTo: null)
+      ..addOption('model-json',
+          help: 'Path to sample JSON payload for typed model/entity generation')
+      ..addFlag('freezed',
+          help:
+              'Generate @freezed immutable data model when using --model-json',
+          defaultsTo: false);
   }
 
   @override
@@ -103,6 +114,9 @@ class AddFeatureCommandV2 extends BaseCommand {
       final includePresentation = args['presentation'] as bool? ?? true;
       final includeApi = args['api'] as bool? ?? false;
       final updateRouter = args['router'] as bool? ?? true;
+      final includeTests = args['tests'] as bool?;
+      final modelJsonPath = args['model-json'] as String?;
+      final useFreezed = args['freezed'] as bool;
 
       // Show plan
       context.logger.info('');
@@ -136,6 +150,9 @@ class AddFeatureCommandV2 extends BaseCommand {
         includePresentation: includePresentation,
         includeApi: includeApi,
         updateRouter: updateRouter,
+        includeTests: includeTests,
+        modelJsonPath: modelJsonPath,
+        useFreezed: useFreezed,
       );
 
       context.logger

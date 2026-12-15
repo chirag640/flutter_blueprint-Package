@@ -82,3 +82,19 @@
 - **Alternatives Considered:**
   1. Relying only on manual pre-publish checks in `scripts/publish.sh`—rejected because regressions slip into `main` without PR-level automated gates.
 - **Trade-offs:** Standard `dart test` runs unit/template/CLI tests in CI, while heavy network/Flutter-SDK E2E tests (`test/e2e/generate_and_analyze.dart`) remain gated behind explicit E2E/Flutter-installed jobs.
+
+---
+
+## ADR-008: Composable Overlays for Declarative Routing, Multi-Flavor Runs, Feature Upgrade Sync & CI Smoke Matrix
+
+- **Status:** Accepted
+- **Context:** State-specific templates (`provider`, `riverpod`, `bloc`, `getx`, `web`, `desktop`, `universal`) previously duplicated `MaterialApp`/`AppRouter` wiring, lacked `go_router` auth redirect support, lacked multi-flavor IDE run configs, did not generate feature unit tests or JSON-inferred models during `add feature`, and offered no safe way to re-sync CI/security/governance templates without overwriting feature code.
+- **Decision:**
+  1. Introduce `RoutingStrategy` (`navigator`, `go_router`, `getx`) and `includeFlavors` on `BlueprintConfig`, implemented post-render via `RoutingAndFlavorScaffolder` inside `FeatureOverlayBuilder` (`AuthRedirectGuard`, `MaterialApp.router`, `main_{dev,staging,prod}.dart`, `config/*.json`, `.vscode/launch.json`).
+  2. Extend `FeatureGenerator` & `AddFeatureCommandV2` with `JsonModelGenerator` (`--model-json`, `--freezed`), `ApiConfig` remote payload unwrapping, Riverpod repository DI wiring, `GoRouter` route injection, and matching feature unit tests (`--tests`).
+  3. Add `UpgradeCommand` (`upgrade` / `sync`) to selectively re-sync CI, security config/release scripts, and AI governance files from `blueprint.yaml` while explicitly excluding `lib/features/**`, `lib/main.dart`, and `pubspec.yaml`.
+  4. Add a `generated-project-smoke` matrix job in `.github/workflows/ci.yml` that scaffolds 5 representative permutations and runs `flutter pub get`, conditional `build_runner`, `flutter analyze`, and `flutter test`.
+- **Alternatives Considered:**
+  1. Duplicating `go_router` and flavor templates inside every single platform/state template file—rejected due to extreme maintenance drift across 7 template bundles.
+  2. Pulling `package:analyzer` into CLI runtime dependencies—rejected in favor of deterministic AST-free overlay markers and typed JSON schema inference via `dart:convert`.
+- **Trade-offs:** Overlay transformations assume generated `app.dart` / `app_router.dart` follow `flutter_blueprint` conventions; custom user edits to `app_router.dart` should continue working as long as `GoRouter` / `RouteNames` structures are preserved.
