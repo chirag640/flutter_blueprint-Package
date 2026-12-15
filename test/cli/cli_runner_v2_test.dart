@@ -61,9 +61,8 @@ void main() {
       expect(exitCode, equals(0));
     });
 
-    test(
-      'handles subcommand --help without throwing FormatException',
-      () async {
+    test('handles subcommand --help without throwing FormatException',
+        () async {
       final cmd = _RecordingCommand();
       final registry = CommandRegistry()..register(cmd);
       final runner = CliRunnerV2(registry: registry);

@@ -613,4 +613,3 @@ This project uses adaptive layouts that automatically adjust based on screen siz
 Generated with ❤️ by **Flutter Blueprint**
 ''';
 }
-
