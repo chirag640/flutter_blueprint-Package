@@ -51,7 +51,8 @@ class CliRunnerV2 {
   Future<void> run(List<String> arguments) async {
     // Determine command early so we can suppress the banner on 'update'.
     final rawCommandToken = _extractCommandName(arguments);
-    final commandName = rawCommandToken == 'sync' ? 'upgrade' : rawCommandToken;
+    final commandName =
+        rawCommandToken == 'sync' ? 'upgrade' : rawCommandToken;
     final isUpdateCommand = commandName == 'update';
 
     // Kick off the update check in the background — never block the user.
