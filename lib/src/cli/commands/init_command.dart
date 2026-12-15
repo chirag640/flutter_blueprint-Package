@@ -6,6 +6,7 @@ library;
 import 'dart:io';
 
 import 'package:args/args.dart';
+import 'package:path/path.dart' as p;
 
 import '../command_interface.dart';
 import '../../core/errors.dart';
@@ -155,9 +156,9 @@ class InitCommand extends BaseCommand {
         );
       }
 
-      // Generate project
-      final targetPath =
-          Directory.current.path + Platform.pathSeparator + config.appName;
+      // Generate project inside the context working directory so callers and
+      // tests can override the target root via CommandContext.
+      final targetPath = p.join(context.workingDirectory, config.appName);
 
       final genResult = await _generator.generate(config, targetPath);
       if (genResult.isFailure) {
@@ -272,7 +273,7 @@ class InitCommand extends BaseCommand {
       ],
       defaultValues: [
         'Theme system (Light/Dark modes)',
-        'API client (Dio + interceptors)',
+        'REST API client (Dio + interceptors)',
       ],
     );
 
@@ -435,10 +436,23 @@ class InitCommand extends BaseCommand {
       );
     }
 
-    // Generate
-    final targetPath =
-        Directory.current.path + Platform.pathSeparator + config.appName;
-    await _generator.generate(config, targetPath);
+    // Generate inside the command context working directory and propagate
+    // any generation failures as a Result failure rather than ignoring them.
+    final targetPath = p.join(context.workingDirectory, config.appName);
+    final genResult = await _generator.generate(config, targetPath);
+    if (genResult.isFailure) {
+      return Result.failure(
+        CommandError(
+          'Project generation failed: ${genResult.errorOrNull}',
+          command: name,
+          cause: genResult.errorOrNull,
+        ),
+      );
+    }
+
+    context.logger.success(
+      '✅ Generated ${genResult.valueOrNull!.filesGenerated} files',
+    );
 
     return const Result.success(CommandResult.ok('Project created'));
   }

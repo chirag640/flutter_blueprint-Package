@@ -190,18 +190,38 @@ class BundleSizeAnalyzer {
     return null;
   }
 
-  /// Extracts package names from pubspec.lock content
+  /// Extracts top-level package names from `pubspec.lock` content.
+  ///
+  /// Only reads 2-space indented entries inside the `packages:` section so
+  /// nested metadata keys (`version:`, `source:`, `description:`) are ignored.
   List<String> _extractPackageNames(String content) {
     final packages = <String>[];
     final lines = content.split('\n');
+    var inPackagesSection = false;
 
-    for (var i = 0; i < lines.length; i++) {
-      final line = lines[i].trim();
-      if (line.endsWith(':') && !line.startsWith('#')) {
-        final packageName = line.substring(0, line.length - 1).trim();
-        if (packageName.isNotEmpty &&
-            packageName != 'packages' &&
-            packageName != 'sdks') {
+    for (final rawLine in lines) {
+      final trimmed = rawLine.trim();
+      if (trimmed.isEmpty || trimmed.startsWith('#')) {
+        continue;
+      }
+
+      if (rawLine.startsWith('packages:')) {
+        inPackagesSection = true;
+        continue;
+      }
+
+      // Leaving the `packages:` block when another top-level key starts.
+      if (inPackagesSection && !rawLine.startsWith(' ')) {
+        break;
+      }
+
+      // Top-level package keys inside `packages:` use exactly 2-space indent.
+      if (inPackagesSection &&
+          rawLine.startsWith('  ') &&
+          !rawLine.startsWith('    ') &&
+          trimmed.endsWith(':')) {
+        final packageName = trimmed.substring(0, trimmed.length - 1).trim();
+        if (packageName.isNotEmpty) {
           packages.add(packageName);
         }
       }
@@ -210,19 +230,21 @@ class BundleSizeAnalyzer {
     return packages;
   }
 
-  /// Estimates package size (approximation based on lib folder)
+  /// Estimates package size (approximation based on lib folder).
   Future<int> _estimatePackageSize(
       Directory pubCache, String packageName) async {
     try {
       final hostedDir = Directory(path.join(pubCache.path, 'hosted'));
       if (!await hostedDir.exists()) return 0;
 
-      // Search for package in hosted directory
+      // Match `<packageName>-<version>` exactly so `http` does not match
+      // `http_parser-4.0.0`.
+      final prefix = '$packageName-';
       await for (final pubSource in hostedDir.list()) {
         if (pubSource is Directory) {
           await for (final packageDir in pubSource.list()) {
             if (packageDir is Directory &&
-                path.basename(packageDir.path).startsWith(packageName)) {
+                path.basename(packageDir.path).startsWith(prefix)) {
               final libDir = Directory(path.join(packageDir.path, 'lib'));
               if (await libDir.exists()) {
                 return await _calculateDirectorySize(libDir);

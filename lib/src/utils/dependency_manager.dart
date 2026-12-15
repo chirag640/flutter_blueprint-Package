@@ -56,8 +56,8 @@ class DependencyManager {
       final url = Uri.parse('https://pub.dev/api/packages/$package');
       final request = await _httpClient.getUrl(url);
 
-      // Set timeout to avoid hanging
-      request.headers.set('User-Agent', 'flutter_blueprint/0.1.0');
+      // Set timeout and accurate package User-Agent to avoid hanging
+      request.headers.set('User-Agent', 'flutter_blueprint/3.0.0');
 
       final response = await request.close().timeout(
             const Duration(seconds: 10),
@@ -117,6 +117,9 @@ class DependencyManager {
         break;
       case 'bloc':
         packages.addAll(['flutter_bloc', 'bloc', 'equatable']);
+        break;
+      case 'getx':
+        packages.add('get');
         break;
     }
 

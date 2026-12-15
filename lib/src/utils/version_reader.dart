@@ -8,9 +8,10 @@ import 'package:yaml/yaml.dart';
 class VersionReader {
   static String? _cachedVersion;
 
-  /// Current version - UPDATE THIS WHEN RELEASING A NEW VERSION
-  /// This is the fallback when pubspec.yaml cannot be read (common in pub global)
-  static const String _currentVersion = '2.0.2';
+  /// Current version - UPDATE THIS WHEN RELEASING A NEW VERSION.
+  /// Must match `version:` in `pubspec.yaml` and acts as the fallback when
+  /// pubspec.yaml cannot be read (for example in some global activation setups).
+  static const String _currentVersion = '3.0.0';
 
   /// Get the current package version
   /// Priority: 1) Cached value 2) Local pubspec 3) Pub cache 4) Fallback constant

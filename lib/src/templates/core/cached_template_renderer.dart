@@ -71,15 +71,18 @@ class CachedTemplateRenderer implements ITemplateRenderer {
     return files;
   }
 
-  /// Computes a cache key from the configuration.
+  /// Computes a collision-free cache key from the configuration.
   ///
-  /// The key is a hash of the relevant configuration properties
-  /// that affect template rendering.
+  /// Every configuration field that alters rendered template output (including
+  /// [graphqlClient] and all [ApiConfig] envelope/auth settings) must be
+  /// included so distinct configurations never share stale cache entries.
   String _computeCacheKey(BlueprintConfig config) {
     final keyData = {
+      'renderer': _delegate.name,
       'appName': config.appName,
       'platforms': config.platforms.map((p) => p.name).toList()..sort(),
       'stateManagement': config.stateManagement.name,
+      'graphqlClient': config.graphqlClient.name,
       'includeTheme': config.includeTheme,
       'includeLocalization': config.includeLocalization,
       'includeEnv': config.includeEnv,
@@ -97,18 +100,25 @@ class CachedTemplateRenderer implements ITemplateRenderer {
       'includeSocialAuth': config.includeSocialAuth,
       'includeThemeMode': config.includeThemeMode,
       'includeAccessibility': config.includeAccessibility,
-      // ApiConfig is complex, so we hash its key fields
       'apiConfig': {
         'successKey': config.apiConfig.successKey,
+        'successValue': config.apiConfig.successValue,
         'dataKey': config.apiConfig.dataKey,
+        'nestedDataPath': config.apiConfig.nestedDataPath,
+        'errorMessagePath': config.apiConfig.errorMessagePath,
+        'errorCodePath': config.apiConfig.errorCodePath,
         'tokenSource': config.apiConfig.tokenSource.name,
+        'accessTokenPath': config.apiConfig.accessTokenPath,
+        'refreshTokenPath': config.apiConfig.refreshTokenPath,
         'authHeaderName': config.apiConfig.authHeaderName,
+        'authHeaderPrefix': config.apiConfig.authHeaderPrefix,
       },
     };
 
-    // Create a stable JSON representation and hash it
-    final jsonString = jsonEncode(keyData);
-    return jsonString.hashCode.toString();
+    // Return the canonical JSON string directly (instead of .hashCode) so
+    // Map<String, _CacheEntry> guarantees exact key equality without 32-bit
+    // hash collisions.
+    return jsonEncode(keyData);
   }
 
   /// Clears the entire cache.

@@ -309,8 +309,9 @@ class _SecurityInterceptor extends Interceptor {
     // Add request ID for tracking
     options.headers['X-Request-ID'] = DateTime.now().millisecondsSinceEpoch.toString();
     
-    // Validate URL to prevent SSRF (Server-Side Request Forgery)
-    final uri = Uri.parse(options.baseUrl + options.path);
+    // Validate URL to prevent SSRF (Server-Side Request Forgery).
+    // Use options.uri so both relative paths and absolute URLs resolve properly.
+    final uri = options.uri;
     if (uri.host == 'localhost' || uri.host == '127.0.0.1') {
       // Allow localhost only in development
       if (const bool.fromEnvironment('PRODUCTION', defaultValue: false)) {
@@ -338,24 +339,28 @@ class _SecurityInterceptor extends Interceptor {
     handler.next(sanitizedError);
   }
 
-  /// Sanitize error messages to prevent sensitive information leakage
+  /// Sanitize error messages to prevent sensitive information leakage.
+  ///
+  /// Note: Because this method is emitted inside a non-raw Dart template string,
+  /// backslashes are doubled here so the generated file contains valid raw
+  /// regex escapes (`\\s`, `\\b`, `\\d`, `\\.`).
   String _sanitizeErrorMessage(String message) {
-    // Remove file paths
+    // Remove Windows and Unix file paths
     message = message.replaceAll(RegExp(r'[A-Z]:\\\\[^\\s]+'), '[PATH]');
     message = message.replaceAll(RegExp(r'/[^\\s]+'), '[PATH]');
-    
-    // Remove IP addresses
+
+    // Remove IPv4 addresses
     message = message.replaceAll(
       RegExp(r'\\b\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\b'),
       '[IP]',
     );
-    
-    // Remove potential tokens or keys
+
+    // Remove potential tokens or keys (32+ alphanumeric chars)
     message = message.replaceAll(
       RegExp('["\x27]?[a-zA-Z0-9]{32,}["\x27]?'),
       '[REDACTED]',
     );
-    
+
     return message;
   }
 }
@@ -409,6 +414,7 @@ class _RateLimitInterceptor extends Interceptor {
   /// the server's SSL certificate against known good certificates.
   static String securityConfig(BlueprintConfig config) {
     return '''
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
@@ -440,28 +446,37 @@ class SecurityConfig {
     Dio dio, {
     required List<String> allowedSHA256Fingerprints,
   }) {
-    (dio.httpClientAdapter as IOHttpClientAdapter).onHttpClientCreate = 
-        (HttpClient client) {
-      client.badCertificateCallback = 
-          (X509Certificate cert, String host, int port) {
-        // Get the certificate's SHA-256 fingerprint
-        final certFingerprint = cert.sha256.toUpperCase();
-        
-        // Check if it matches any allowed fingerprint
-        for (final allowed in allowedSHA256Fingerprints) {
-          if (certFingerprint == allowed.replaceAll(':', '').toUpperCase()) {
+    final normalizedAllowed = allowedSHA256Fingerprints
+        .map((fp) => fp.replaceAll(':', '').trim().toUpperCase())
+        .where((fp) => fp.isNotEmpty)
+        .toSet();
+
+    dio.httpClientAdapter = IOHttpClientAdapter(
+      createHttpClient: () {
+        final client = HttpClient();
+        // Reject untrusted or unpinned certificates by comparing the server
+        // leaf certificate's SHA-256 byte digest (formatted as uppercase hex)
+        // against the configured allowlist.
+        client.badCertificateCallback =
+            (X509Certificate cert, String host, int port) {
+          final certFingerprint = cert.sha256
+              .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+              .join()
+              .toUpperCase();
+
+          if (normalizedAllowed.contains(certFingerprint)) {
             return true;
           }
-        }
-        
-        // Certificate not in pinned list
-        print('Certificate pinning failed for \$host');
-        print('Expected one of: \$allowedSHA256Fingerprints');
-        print('Got: \$certFingerprint');
-        return false;
-      };
-      return client;
-    };
+
+          developer.log(
+            'Certificate pinning failed for \$host:\$port',
+            name: 'SecurityConfig',
+          );
+          return false;
+        };
+        return client;
+      },
+    );
   }
 
   /// Validates that all security best practices are enabled.

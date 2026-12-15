@@ -297,28 +297,40 @@ class InputValidator {
       throw ArgumentError('Cannot create project in root directory');
     }
 
-    // Check for system directories (basic protection)
-    // Only reject if creating directly in critical system directories,
-    // but allow subdirectories (e.g., /tmp/myproject is OK, but /etc/myproject is not)
-    final parts = p.split(validated.toLowerCase());
-    const criticalSystemDirs = {
-      'windows',
-      'system32',
-      'program files',
-      'program files (x86)',
-      'etc',
-      'bin',
-      'sbin',
-      'usr',
-      'sys',
-      'proc',
-    };
-
-    // Allow tmp subdirectories (common for tests), but reject critical system dirs
-    for (final dir in criticalSystemDirs) {
-      if (parts.contains(dir)) {
+    // Check for system directories without blocking normal user folders
+    // whose names happen to be `bin` or `etc` (e.g. `/home/dev/bin/my_app`).
+    final lowerNormalized = validated.toLowerCase();
+    const posixSystemPrefixes = [
+      '/etc',
+      '/bin',
+      '/sbin',
+      '/usr',
+      '/sys',
+      '/proc',
+    ];
+    for (final prefix in posixSystemPrefixes) {
+      if (lowerNormalized == prefix ||
+          lowerNormalized.startsWith('$prefix/')) {
         throw ArgumentError(
-          'Cannot create project in system directory: $dir',
+          'Cannot create project in system directory: ${prefix.substring(1)}',
+        );
+      }
+    }
+
+    // Windows system directories (drive-agnostic check at root level)
+    final withoutDrive =
+        lowerNormalized.replaceFirst(RegExp(r'^[a-z]:'), '');
+    const windowsSystemPrefixes = [
+      '/windows',
+      '/program files',
+      '/program files (x86)',
+    ];
+    for (final prefix in windowsSystemPrefixes) {
+      if (withoutDrive == prefix ||
+          withoutDrive.startsWith('$prefix/') ||
+          withoutDrive.contains('/system32/')) {
+        throw ArgumentError(
+          'Cannot create project in system directory: ${prefix.substring(1)}',
         );
       }
     }

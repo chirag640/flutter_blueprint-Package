@@ -180,6 +180,18 @@ void main() {
       expect(code, contains('Dio'));
       expect(code, contains('get<T>'));
       expect(code, contains('post<T>'));
+      expect(code, contains(r"RegExp(r'\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b')"));
+      expect(code, contains('options.uri'));
+    });
+
+    test('securityConfig generates valid Dart certificate pinning code', () {
+      final config = _testConfig(appName: 'sec_test', includeApi: true);
+      final code = SharedComponents.securityConfig(config);
+      expect(code, contains('IOHttpClientAdapter'));
+      expect(code, contains('createHttpClient'));
+      expect(code, contains('cert.sha256'));
+      expect(code, contains('toRadixString(16)'));
+      expect(code, isNot(contains('cert.sha256.toUpperCase()')));
     });
 
     test('envConfig generates environment class', () {

@@ -6,11 +6,14 @@ library;
 import 'dart:io';
 
 import 'package:args/args.dart';
+import 'package:path/path.dart' as p;
 
 import '../command_interface.dart';
 import '../../core/errors.dart';
 import '../../core/result.dart';
+import '../../config/blueprint_manifest.dart';
 import '../../config/config_repository.dart';
+import '../../config/shared_config.dart';
 
 /// Manages shared blueprint configurations for teams.
 class ShareCommandV2 extends BaseCommand {
@@ -108,6 +111,7 @@ class ShareCommandV2 extends BaseCommand {
     return const Result.success(CommandResult.ok());
   }
 
+  /// Captures the current project's `blueprint.yaml` into a reusable shared config.
   Future<Result<CommandResult, CommandError>> _handleConfig(
     ConfigRepository repository,
     List<String> args,
@@ -120,12 +124,48 @@ class ShareCommandV2 extends BaseCommand {
       );
     }
 
-    context.logger.info(
-      'This command requires a blueprint_manifest.yaml in the current directory.',
+    final configName = args.first;
+    final manifestFile = File(p.join(context.workingDirectory, 'blueprint.yaml'));
+    if (!await manifestFile.exists()) {
+      return Result.failure(
+        CommandError(
+          'blueprint.yaml not found in ${context.workingDirectory}. '
+          'Run this command from the root of a flutter_blueprint project.',
+          command: name,
+        ),
+      );
+    }
+
+    final manifest = await BlueprintManifestStore().read(manifestFile);
+    final cfg = manifest.config;
+
+    // Map project-level BlueprintConfig back into a shareable team template.
+    final sharedConfig = SharedBlueprintConfig(
+      name: configName,
+      version: '1.0.0',
+      author: cfg.aiOwner,
+      description: 'Shared blueprint configuration extracted from ${cfg.appName}',
+      defaults: SharedConfigDefaults(
+        stateManagement: cfg.stateManagement,
+        platforms: cfg.platforms,
+        includeTheme: cfg.includeTheme,
+        includeApi: cfg.includeApi,
+        includeTests: cfg.includeTests,
+        includeLocalization: cfg.includeLocalization,
+        includeEnv: cfg.includeEnv,
+        ciProvider: cfg.ciProvider,
+        includeAiGovernance: cfg.includeAiGovernance,
+        aiGovernanceLevel: cfg.aiGovernanceLevel,
+        aiCiMode: cfg.aiCiMode,
+        aiOwner: cfg.aiOwner,
+      ),
+      codeStyle: CodeStyleConfig.defaults(),
+      architecture: ArchitectureConfig.defaults(),
     );
-    context.logger.info('Run from a project created with flutter_blueprint.');
-    context.logger.error('\n❌ Not fully implemented for direct CLI use.');
-    return const Result.success(CommandResult.ok());
+
+    await repository.save(sharedConfig, configName);
+    context.logger.success('✅ Saved shared configuration "$configName"');
+    return Result.success(CommandResult.ok('Saved "$configName"'));
   }
 
   Future<Result<CommandResult, CommandError>> _handleExport(
@@ -197,10 +237,14 @@ class ShareCommandV2 extends BaseCommand {
     }
 
     final configName = args[0];
-    stdout.write('Delete configuration "$configName"? (y/N): ');
-    final confirm = stdin.readLineSync()?.trim().toLowerCase();
+    // Route confirmation through CommandContext.prompter for interactive safety
+    // and deterministic test mocking (instead of raw stdin/stdout).
+    final confirmed = await context.prompter.confirm(
+      'Delete configuration "$configName"?',
+      defaultValue: false,
+    );
 
-    if (confirm != 'y' && confirm != 'yes') {
+    if (!confirmed) {
       context.logger.info('Cancelled.');
       return const Result.success(CommandResult.ok('Cancelled'));
     }

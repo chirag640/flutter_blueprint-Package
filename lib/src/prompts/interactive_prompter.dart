@@ -174,13 +174,25 @@ class InteractivePrompter {
     }
     buffer.write('] ');
     output.write(buffer.toString());
-    final response = input.readLineSync()?.trim().toLowerCase();
-    if (response == null || response.isEmpty) {
+    final rawResponse = input.readLineSync()?.trim();
+    if (rawResponse == null || rawResponse.isEmpty) {
       return defaultValue ?? options.first;
     }
-    if (options.contains(response)) {
-      return response;
+
+    // Support case-insensitive exact match while returning original casing.
+    final normalized = rawResponse.toLowerCase();
+    for (final option in options) {
+      if (option.toLowerCase() == normalized) {
+        return option;
+      }
     }
+
+    // Support 1-based numeric index selection in fallback terminals.
+    final index = int.tryParse(rawResponse);
+    if (index != null && index >= 1 && index <= options.length) {
+      return options[index - 1];
+    }
+
     output.writeln('Please choose one of: ${options.join(', ')}');
     return _fallbackChoose(question, options, defaultValue);
   }

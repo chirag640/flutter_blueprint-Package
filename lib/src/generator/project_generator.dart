@@ -18,7 +18,6 @@ import 'production_readiness_scaffolder.dart';
 import '../templates/core/template_engine.dart';
 import '../templates/core/template_interface.dart';
 import '../templates/core/cached_template_renderer.dart';
-import '../templates/template_bundle.dart';
 import '../templates/provider_mobile_template.dart';
 import '../templates/riverpod_mobile_template.dart';
 import '../templates/bloc_mobile_template.dart';
@@ -103,28 +102,13 @@ class ProjectGenerator {
         );
       }
 
-      // Render template files
+      // Render template files using the selected renderer (which may be wrapped
+      // in CachedTemplateRenderer for repeated identical configurations).
       final context = TemplateContext(
         config: config,
         projectPath: validatedPath,
       );
       final generatedFiles = renderer.render(context);
-
-      // Handle additional deps from bundle adapter (reserved for future use)
-      // ignore: unused_local_variable
-      TemplateBundle? underlyingBundle;
-
-      // Unwrap cached renderer if needed
-      var actualRenderer = renderer;
-      if (renderer is CachedTemplateRenderer) {
-        actualRenderer = renderer.delegate;
-      }
-
-      if (actualRenderer is TemplateBundleAdapter) {
-        underlyingBundle = actualRenderer.getBundle(config);
-      } else if (actualRenderer is SimpleTemplateBundleAdapter) {
-        underlyingBundle = actualRenderer.getBundle();
-      }
 
       // Write files in parallel for better performance
       _logger.info('📝 Writing files...');

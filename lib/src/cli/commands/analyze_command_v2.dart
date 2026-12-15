@@ -3,9 +3,11 @@
 /// Extracted from CliRunner._runAnalyze with unified Command interface.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
+import 'package:path/path.dart' as p;
 
 import '../command_interface.dart';
 import '../../core/errors.dart';
@@ -57,6 +59,7 @@ class AnalyzeCommandV2 extends BaseCommand {
       final analyzeAll = args['all'] as bool;
       final strictMode = args['strict'] as bool;
       final checkAccessibility = args['accessibility'] as bool;
+      final jsonOutput = args['json'] as bool;
       final verbose = args['verbose'] as bool;
 
       // Check if project exists
@@ -69,28 +72,55 @@ class AnalyzeCommandV2 extends BaseCommand {
         );
       }
 
-      // Determine analysis type
+      // Determine which analyzers to run.
+      // When no specific flag is given, default to code quality analysis.
+      // When --all is passed, run code quality + bundle size + performance.
       final shouldAnalyzeSize = analyzeSize || analyzeAll;
       final shouldAnalyzePerformance = analyzePerformance || analyzeAll;
-      final isCodeQualityOnly =
-          !shouldAnalyzeSize && !shouldAnalyzePerformance && !analyzeAll;
+      final shouldAnalyzeQuality =
+          analyzeAll || (!shouldAnalyzeSize && !shouldAnalyzePerformance);
 
-      if (isCodeQualityOnly) {
-        // Run code quality analysis (original analyze behavior)
-        return _runCodeQualityAnalysis(
+      final jsonReport = <String, dynamic>{
+        'projectPath': projectPath,
+      };
+      Result<CommandResult, CommandError>? qualityResult;
+
+      if (shouldAnalyzeQuality) {
+        qualityResult = await _runCodeQualityAnalysis(
           projectPath,
           strictMode,
           checkAccessibility,
           context,
+          jsonOutput: jsonOutput,
+          jsonTarget: jsonReport,
         );
       }
 
-      // New: run size/performance analysis
       if (shouldAnalyzeSize) {
-        await _analyzeBundleSize(projectPath, verbose, context);
+        await _analyzeBundleSize(
+          projectPath,
+          verbose,
+          context,
+          jsonOutput: jsonOutput,
+          jsonTarget: jsonReport,
+        );
       }
       if (shouldAnalyzePerformance) {
-        await _analyzePerformance(projectPath, verbose, context);
+        await _analyzePerformance(
+          projectPath,
+          verbose,
+          context,
+          jsonOutput: jsonOutput,
+          jsonTarget: jsonReport,
+        );
+      }
+
+      if (jsonOutput) {
+        context.logger.info(const JsonEncoder.withIndent('  ').convert(jsonReport));
+      }
+
+      if (qualityResult != null) {
+        return qualityResult;
       }
 
       return const Result.success(CommandResult.ok('Analysis complete'));
@@ -105,9 +135,13 @@ class AnalyzeCommandV2 extends BaseCommand {
     String projectPath,
     bool strictMode,
     bool checkAccessibility,
-    CommandContext context,
-  ) async {
-    context.logger.info('🔍 Running code quality analysis...\n');
+    CommandContext context, {
+    bool jsonOutput = false,
+    Map<String, dynamic>? jsonTarget,
+  }) async {
+    if (!jsonOutput) {
+      context.logger.info('🔍 Running code quality analysis...\n');
+    }
 
     final analyzer = CodeQualityAnalyzer(
       logger: context.logger,
@@ -116,6 +150,32 @@ class AnalyzeCommandV2 extends BaseCommand {
     );
 
     final report = await analyzer.analyze(projectPath);
+
+    if (jsonOutput && jsonTarget != null) {
+      jsonTarget['codeQuality'] = {
+        'passed': report.passed(),
+        'filesAnalyzed': report.filesAnalyzed,
+        'analysisTimeMs': report.analysisTimeMs,
+        'issues': report.issues
+            .map((issue) => {
+                  'type': issue.type.label,
+                  'severity': issue.severity.name,
+                  'message': issue.message,
+                  'filePath': issue.filePath,
+                  'line': issue.line,
+                  'column': issue.column,
+                  'suggestion': issue.suggestion,
+                })
+            .toList(),
+      };
+      if (!report.passed()) {
+        return const Result.success(
+          CommandResult(success: false, message: 'Issues found', exitCode: 1),
+        );
+      }
+      return const Result.success(CommandResult.ok('All checks passed'));
+    }
+
     context.logger.info('');
     context.logger.info(report.summary);
 
@@ -155,9 +215,13 @@ class AnalyzeCommandV2 extends BaseCommand {
   Future<void> _analyzeBundleSize(
     String projectPath,
     bool verbose,
-    CommandContext context,
-  ) async {
-    context.logger.info('🔍 Analyzing bundle size...\n');
+    CommandContext context, {
+    bool jsonOutput = false,
+    Map<String, dynamic>? jsonTarget,
+  }) async {
+    if (!jsonOutput) {
+      context.logger.info('🔍 Analyzing bundle size...\n');
+    }
     final analyzer = BundleSizeAnalyzer(
       projectPath: projectPath,
       logger: context.logger,
@@ -165,9 +229,25 @@ class AnalyzeCommandV2 extends BaseCommand {
 
     try {
       final report = await analyzer.analyze();
+      if (jsonOutput && jsonTarget != null) {
+        jsonTarget['bundleSize'] = {
+          'totalBytes': report.totalSize,
+          'codeBytes': report.codeSize.totalBytes,
+          'assetsBytes': report.assetsSize.totalBytes,
+          'packagesBytes': report.packagesSize.totalBytes,
+          'potentialSavingsBytes': report.potentialSavings,
+        };
+        return;
+      }
       context.logger.info(report.toFormattedString());
     } catch (e) {
       if (e.toString().contains('Build directory not found')) {
+        if (jsonOutput && jsonTarget != null) {
+          jsonTarget['bundleSize'] = {
+            'error': 'Build directory not found',
+          };
+          return;
+        }
         context.logger.warning('⚠️  Build directory not found.');
         context.logger.info('Build your app first: flutter build apk');
       } else {
@@ -179,11 +259,15 @@ class AnalyzeCommandV2 extends BaseCommand {
   Future<void> _analyzePerformance(
     String projectPath,
     bool verbose,
-    CommandContext context,
-  ) async {
-    context.logger.info('\n📊 Performance Analysis for: $projectPath\n');
+    CommandContext context, {
+    bool jsonOutput = false,
+    Map<String, dynamic>? jsonTarget,
+  }) async {
+    if (!jsonOutput) {
+      context.logger.info('\n📊 Performance Analysis for: $projectPath\n');
+    }
 
-    final blueprintFile = File('$projectPath/blueprint.yaml');
+    final blueprintFile = File(p.join(projectPath, 'blueprint.yaml'));
     PerformanceConfig performanceConfig;
 
     if (await blueprintFile.exists()) {
@@ -193,6 +277,14 @@ class AnalyzeCommandV2 extends BaseCommand {
           : PerformanceConfig.disabled();
     } else {
       performanceConfig = PerformanceConfig.disabled();
+    }
+
+    if (jsonOutput && jsonTarget != null) {
+      jsonTarget['performance'] = {
+        'enabled': performanceConfig.enabled,
+        'trackedMetrics': performanceConfig.tracking.toList(),
+      };
+      return;
     }
 
     if (!performanceConfig.enabled) {

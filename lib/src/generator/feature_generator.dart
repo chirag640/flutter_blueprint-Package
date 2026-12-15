@@ -193,25 +193,28 @@ class FeatureGenerator {
 
     final content = await routerFile.readAsString();
 
-    // Check if route already exists
-    final routeName = '${featureName.toPascalCase()}Route';
-    if (content.contains(routeName)) {
+    // Check if route already exists using the actual generated path or constant
+    // so re-running `add feature` stays idempotent.
+    final routeConstName = featureName.toCamelCase();
+    if (content.contains("'/$featureName'") ||
+        content.contains('RouteNames.$routeConstName')) {
       _logger.info('ℹ️  Route already exists in app_router.dart');
       return;
     }
 
-    // Add import
+    // Add import after the last existing import directive
     final importLine =
         "import '../../features/$featureName/presentation/pages/${featureName}_page.dart';";
     String updatedContent = content;
 
-    // Find the last import and add after it
     final lastImportIndex = content.lastIndexOf("import '");
     if (lastImportIndex != -1) {
       final endOfImport = content.indexOf(';', lastImportIndex);
-      updatedContent = '${content.substring(0, endOfImport + 1)}'
-          '\n$importLine'
-          '${content.substring(endOfImport + 1)}';
+      if (endOfImport != -1) {
+        updatedContent = '${content.substring(0, endOfImport + 1)}'
+            '\n$importLine'
+            '${content.substring(endOfImport + 1)}';
+      }
     }
 
     // Add route to RouteNames class
@@ -288,9 +291,11 @@ class FeatureGenerator {
     final lastImportIndex = content.lastIndexOf("import '");
     if (lastImportIndex != -1) {
       final endOfImport = content.indexOf(';', lastImportIndex);
-      updatedContent = '${content.substring(0, endOfImport + 1)}'
-          '\n$pageImport\n$bindingImport'
-          '${content.substring(endOfImport + 1)}';
+      if (endOfImport != -1) {
+        updatedContent = '${content.substring(0, endOfImport + 1)}'
+            '\n$pageImport\n$bindingImport'
+            '${content.substring(endOfImport + 1)}';
+      }
     }
 
     // Add static route constant to Routes class

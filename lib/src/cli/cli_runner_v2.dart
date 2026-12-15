@@ -99,12 +99,22 @@ class CliRunnerV2 {
         return;
       }
 
-      // Build command-specific parser
+      // Build command-specific parser and register --help/-h so every command
+      // supports `<command> --help` consistently without throwing FormatException.
       final commandParser = ArgParser(allowTrailingOptions: true);
       command.configureArgs(commandParser);
+      if (!commandParser.options.containsKey('help')) {
+        commandParser.addFlag(
+          'help',
+          abbr: 'h',
+          negatable: false,
+          help: 'Show usage information for $commandName',
+        );
+      }
 
-      // Parse command-specific arguments (skip the command name itself)
-      final commandArgs = arguments.where((arg) => arg != commandName).toList();
+      // Strip ONLY the first occurrence of the command token so positional args
+      // matching the command name (e.g., `flutter_blueprint init init`) survive.
+      final commandArgs = _stripFirstCommandToken(arguments, commandName);
       final ArgResults commandResults;
       try {
         commandResults = commandParser.parse(commandArgs);
@@ -113,6 +123,11 @@ class CliRunnerV2 {
         _logger.info(
             'Run "flutter_blueprint $commandName --help" for usage information.');
         exitCode = 1;
+        return;
+      }
+
+      if (commandResults['help'] as bool) {
+        _printCommandUsage(command, commandParser);
         return;
       }
 
@@ -159,11 +174,47 @@ class CliRunnerV2 {
   }
 
   /// Extract the command name from raw arguments without full parsing.
+  ///
+  /// Global flags precede the command token, so the first non-flag argument
+  /// identifies the subcommand to dispatch.
   String _extractCommandName(List<String> arguments) {
     for (final arg in arguments) {
       if (!arg.startsWith('-')) return arg;
     }
     return '';
+  }
+
+  /// Removes only the first token matching [commandName] from [arguments].
+  ///
+  /// Preserves positional arguments that happen to share the command's name
+  /// (for example: `flutter_blueprint init init`).
+  List<String> _stripFirstCommandToken(
+    List<String> arguments,
+    String commandName,
+  ) {
+    var removed = false;
+    final filtered = <String>[];
+    for (final arg in arguments) {
+      if (!removed && arg == commandName) {
+        removed = true;
+        continue;
+      }
+      filtered.add(arg);
+    }
+    return filtered;
+  }
+
+  /// Prints command-level usage together with configured flag documentation.
+  void _printCommandUsage(Command command, ArgParser parser) {
+    _logger.info('${command.name} - ${command.description}');
+    _logger.info('');
+    _logger.info('Usage:');
+    _logger.info('  ${command.usage}');
+    if (parser.usage.trim().isNotEmpty) {
+      _logger.info('');
+      _logger.info('Options:');
+      _logger.info(parser.usage);
+    }
   }
 
   // ── Special "add" dispatch ──────────────────────────────────
@@ -183,10 +234,32 @@ class CliRunnerV2 {
     switch (subcommand) {
       case 'feature':
         final featureCmd = AddFeatureCommandV2();
-        final parser = ArgParser();
+        final parser = ArgParser(allowTrailingOptions: true);
         featureCmd.configureArgs(parser);
+        if (!parser.options.containsKey('help')) {
+          parser.addFlag(
+            'help',
+            abbr: 'h',
+            negatable: false,
+            help: 'Show usage information for add feature',
+          );
+        }
 
-        final featureArgs = parser.parse(args.skip(1).toList());
+        final ArgResults featureArgs;
+        try {
+          featureArgs = parser.parse(args.skip(1).toList());
+        } on FormatException catch (e) {
+          _logger.error('❌ ${e.message}');
+          _printCommandUsage(featureCmd, parser);
+          exitCode = 1;
+          return;
+        }
+
+        if (featureArgs['help'] as bool) {
+          _printCommandUsage(featureCmd, parser);
+          return;
+        }
+
         final context = CommandContext(
           logger: _logger,
           prompter: _prompter,

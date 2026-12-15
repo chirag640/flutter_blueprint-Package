@@ -65,7 +65,19 @@ class BlueprintManifest {
     if (node is! Map) {
       throw const FormatException('Invalid blueprint.yaml structure');
     }
-    final version = (node['version'] ?? currentVersion) as int;
+    final rawVersion = node['version'] ?? currentVersion;
+    final int version;
+    if (rawVersion is int) {
+      version = rawVersion;
+    } else if (rawVersion is num) {
+      version = rawVersion.toInt();
+    } else if (rawVersion is String) {
+      version = int.tryParse(rawVersion.trim()) ??
+          (throw FormatException(
+              'Invalid manifest version "$rawVersion" in blueprint.yaml'));
+    } else {
+      throw const FormatException('Invalid manifest version in blueprint.yaml');
+    }
     final config = BlueprintConfig.fromMap(Map<Object?, Object?>.from(node));
     return BlueprintManifest(version: version, config: config);
   }
