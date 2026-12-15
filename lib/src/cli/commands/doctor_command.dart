@@ -1,7 +1,6 @@
 /// Doctor command - inspects project health and suggests actionable fixes.
 library;
 
-import 'dart:collection';
 import 'dart:io';
 
 import 'package:args/args.dart';
@@ -10,7 +9,8 @@ import '../command_interface.dart';
 import '../../core/result.dart';
 import '../../core/errors.dart';
 
-typedef _ProcessRunner = Future<ProcessResult> Function(
+/// Callback signature for running external CLI checks inside [DoctorCommand].
+typedef DoctorProcessRunner = Future<ProcessResult> Function(
   String executable,
   List<String> arguments,
   String workingDirectory,
@@ -45,10 +45,10 @@ class _DoctorCheckResult {
 /// - Dependency freshness (`dart pub outdated`)
 /// - Safe autofix dry-run (`dart fix --dry-run`)
 class DoctorCommand extends BaseCommand {
-  DoctorCommand({_ProcessRunner? processRunner})
+  DoctorCommand({DoctorProcessRunner? processRunner})
       : _processRunner = processRunner ?? _defaultProcessRunner;
 
-  final _ProcessRunner _processRunner;
+  final DoctorProcessRunner _processRunner;
 
   @override
   String get name => 'doctor';
@@ -269,7 +269,8 @@ class DoctorCommand extends BaseCommand {
       }
     }
 
-    final nextSteps = LinkedHashSet<String>();
+    // Preserve insertion order while deduplicating recommended actions.
+    final nextSteps = <String>{};
     for (final check in checks) {
       nextSteps.addAll(check.actions);
     }

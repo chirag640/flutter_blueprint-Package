@@ -40,30 +40,49 @@ class VersionReader {
     return _currentVersion;
   }
 
-  /// Read version from local pubspec.yaml (development mode)
+  /// Read version from local pubspec.yaml (development mode / `dart test`).
+  ///
+  /// Checks the package root relative to [Platform.script] first, then falls
+  /// back to [Directory.current] (needed inside `dart test` isolates where
+  /// `Platform.script` is a `data:` URI). Only accepts a `pubspec.yaml` whose
+  /// `name` is `flutter_blueprint` so running the CLI inside a user's Flutter
+  /// project never reads the user app's version.
   static Future<String?> _readLocalPubspec() async {
-    try {
-      final currentFile = Platform.script.toFilePath();
-      final packageRoot = _findPackageRoot(currentFile);
+    final searchRoots = <String?>[
+      _tryScriptDirPath(),
+      Directory.current.path,
+    ];
 
-      if (packageRoot != null) {
-        final pubspecPath = path.join(packageRoot, 'pubspec.yaml');
-        final pubspecFile = File(pubspecPath);
+    for (final candidate in searchRoots) {
+      if (candidate == null) continue;
+      try {
+        final packageRoot = _findPackageRoot(candidate);
+        if (packageRoot == null) continue;
 
-        if (await pubspecFile.exists()) {
-          final content = await pubspecFile.readAsString();
-          final yaml = loadYaml(content) as Map;
-          final version = yaml['version'] as String?;
+        final pubspecFile = File(path.join(packageRoot, 'pubspec.yaml'));
+        if (!await pubspecFile.exists()) continue;
 
-          if (version != null && version.isNotEmpty) {
-            return version;
-          }
+        final content = await pubspecFile.readAsString();
+        final yaml = loadYaml(content) as Map;
+        if (yaml['name'] != 'flutter_blueprint') continue;
+
+        final version = yaml['version'] as String?;
+        if (version != null && version.isNotEmpty) {
+          return version;
         }
+      } catch (_) {
+        // Continue to next candidate
       }
-    } catch (_) {
-      // Continue to next method
     }
     return null;
+  }
+
+  static String? _tryScriptDirPath() {
+    try {
+      return path.dirname(Platform.script.toFilePath());
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Read version from pub cache (global activation mode).
@@ -166,9 +185,9 @@ class VersionReader {
     return versionRegex.hasMatch(version);
   }
 
-  /// Find the package root directory by traversing upward from current file
-  static String? _findPackageRoot(String currentPath) {
-    var dir = Directory(path.dirname(currentPath));
+  /// Find the package root directory by traversing upward from [startDirPath].
+  static String? _findPackageRoot(String startDirPath) {
+    var dir = Directory(startDirPath);
 
     // Traverse up to 10 levels max
     for (var i = 0; i < 10; i++) {

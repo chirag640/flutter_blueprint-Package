@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_blueprint/src/cli/commands/init_command.dart';
 import 'package:flutter_blueprint/src/cli/command_interface.dart';
+import 'package:flutter_blueprint/src/config/blueprint_config.dart';
 import 'package:flutter_blueprint/src/core/errors.dart';
 import 'package:flutter_blueprint/src/core/result.dart';
 import 'package:flutter_blueprint/src/generator/project_generator.dart';
@@ -11,6 +12,46 @@ import 'package:args/args.dart';
 
 import '../../test_helpers/mock_generator.dart';
 import '../../test_helpers/mock_prompter.dart';
+
+class _SequencedPrompter extends MockInteractivePrompter {
+  _SequencedPrompter({
+    required this.promptQueue,
+    required this.chooseQueue,
+    required this.confirmQueue,
+  }) {
+    isInteractiveValue = true;
+  }
+
+  final List<String> promptQueue;
+  final List<String> chooseQueue;
+  final List<bool> confirmQueue;
+
+  @override
+  Future<String> prompt(String question, {String? defaultValue}) async {
+    promptCallCount++;
+    return promptQueue.isNotEmpty
+        ? promptQueue.removeAt(0)
+        : (defaultValue ?? '');
+  }
+
+  @override
+  Future<String> choose(
+    String question,
+    List<String> options, {
+    String? defaultValue,
+  }) async {
+    chooseCallCount++;
+    return chooseQueue.isNotEmpty
+        ? chooseQueue.removeAt(0)
+        : (defaultValue ?? options.first);
+  }
+
+  @override
+  Future<bool> confirm(String question, {bool defaultValue = true}) async {
+    confirmCallCount++;
+    return confirmQueue.isNotEmpty ? confirmQueue.removeAt(0) : defaultValue;
+  }
+}
 
 void main() {
   group('InitCommand', () {
@@ -129,6 +170,81 @@ void main() {
         final result = await command.execute(args, createContext());
 
         expect(result.isFailure, isTrue);
+      });
+
+      test('supports --preset quick and --output flag', () async {
+        final parser = ArgParser();
+        command.configureArgs(parser);
+        final args = parser.parse([
+          'quick_app',
+          '--preset=quick',
+          '--output=/tmp/custom_workspace',
+          '--yes',
+        ]);
+
+        mockGenerator.mockGenerateResult = Result.success(
+          GenerationResult(
+            filesGenerated: 45,
+            targetPath: '/tmp/custom_workspace/quick_app',
+          ),
+        );
+
+        final result = await command.execute(args, createContext());
+
+        expect(result.isSuccess, isTrue);
+        expect(
+          mockGenerator.lastConfig?.stateManagement,
+          StateManagement.riverpod,
+        );
+        expect(
+          mockGenerator.lastConfig?.aiGovernanceLevel,
+          AIGovernanceLevel.minimal,
+        );
+        expect(
+          mockGenerator.lastTargetPath,
+          equals('/tmp/custom_workspace/quick_app'),
+        );
+      });
+
+      test('supports streamlined 3-step Quick Start interactive wizard',
+          () async {
+        final sequencedPrompter = _SequencedPrompter(
+          promptQueue: ['wizard_quick_app'],
+          chooseQueue: [
+            'riverpod   — Providers & StateNotifier (safe & testable)',
+            'Quick Start (Recommended) — Mobile, REST API, Theme, Tests',
+          ],
+          confirmQueue: [true],
+        );
+
+        mockGenerator.mockGenerateResult = Result.success(
+          GenerationResult(
+            filesGenerated: 42,
+            targetPath: '$workingDir/wizard_quick_app',
+          ),
+        );
+
+        final parser = ArgParser();
+        command.configureArgs(parser);
+        final args = parser.parse([]);
+
+        final wizardContext = CommandContext(
+          logger: logger,
+          prompter: sequencedPrompter,
+          workingDirectory: workingDir,
+        );
+
+        final result = await command.execute(args, wizardContext);
+
+        expect(result.isSuccess, isTrue);
+        expect(mockGenerator.lastConfig?.appName, equals('wizard_quick_app'));
+        expect(
+          mockGenerator.lastConfig?.stateManagement,
+          StateManagement.riverpod,
+        );
+        expect(sequencedPrompter.promptCallCount, equals(1));
+        expect(sequencedPrompter.chooseCallCount, equals(2));
+        expect(sequencedPrompter.confirmCallCount, equals(1));
       });
     });
   });

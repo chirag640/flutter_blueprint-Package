@@ -34,6 +34,10 @@ class OptimizeCommandV2 extends BaseCommand {
       ..addFlag('all', help: 'Run all optimizations', negatable: false)
       ..addOption('path', help: 'Project path', defaultsTo: '.')
       ..addFlag('dry-run', help: 'Preview changes only', negatable: false)
+      ..addFlag('yes',
+          abbr: 'y',
+          help: 'Skip confirmation before deleting unused assets',
+          negatable: false)
       ..addFlag('verbose',
           abbr: 'v', help: 'Show detailed output', negatable: false);
   }
@@ -49,6 +53,7 @@ class OptimizeCommandV2 extends BaseCommand {
       final optimizeAssets = args['assets'] as bool;
       final optimizeAll = args['all'] as bool;
       final dryRun = args['dry-run'] as bool;
+      final autoConfirm = args['yes'] as bool;
       final verbose = args['verbose'] as bool;
 
       if (!await Directory(projectPath).exists()) {
@@ -81,8 +86,13 @@ class OptimizeCommandV2 extends BaseCommand {
             await _analyzeTreeShaking(projectPath, dryRun, verbose, context);
       }
       if (shouldOptimizeAssets) {
-        totalSavings +=
-            await _optimizeAssets(projectPath, dryRun, verbose, context);
+        totalSavings += await _optimizeAssets(
+          projectPath,
+          dryRun,
+          autoConfirm,
+          verbose,
+          context,
+        );
       }
 
       context.logger.info('');
@@ -145,6 +155,7 @@ class OptimizeCommandV2 extends BaseCommand {
   Future<int> _optimizeAssets(
     String projectPath,
     bool dryRun,
+    bool autoConfirm,
     bool verbose,
     CommandContext context,
   ) async {
@@ -180,7 +191,22 @@ class OptimizeCommandV2 extends BaseCommand {
             suggestion.items != null &&
             suggestion.items!.isNotEmpty) {
           if (suggestion.title.contains('unused')) {
-            await _removeUnusedAssets(projectPath, suggestion.items!, context);
+            final shouldDelete = autoConfirm ||
+                await context.prompter.confirm(
+                  'Delete ${suggestion.items!.length} potentially unused asset(s)?',
+                  defaultValue: false,
+                );
+            if (shouldDelete) {
+              await _removeUnusedAssets(
+                projectPath,
+                suggestion.items!,
+                context,
+              );
+            } else {
+              context.logger.info(
+                '   Skipped asset deletion (pass --yes or confirm interactively to delete).',
+              );
+            }
           }
         }
         context.logger.info('');

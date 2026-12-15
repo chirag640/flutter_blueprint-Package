@@ -264,6 +264,56 @@ void main() {
       expect(blueprintConfig.aiOwner, '@shared-owner');
     });
 
+    test('preserves full feature flags and requiredPackages in round-trip', () {
+      const sharedConfig = SharedBlueprintConfig(
+        name: 'full_team_config',
+        version: '1.0.0',
+        author: 'Platform Team',
+        description: 'Full feature matrix',
+        defaults: SharedConfigDefaults(
+          stateManagement: StateManagement.riverpod,
+          platforms: [TargetPlatform.mobile],
+          ciProvider: CIProvider.github,
+          includeTheme: true,
+          includeApi: true,
+          includeTests: true,
+          includeHive: true,
+          includePagination: true,
+          includeAnalytics: true,
+          analyticsProvider: AnalyticsProvider.sentry,
+          includeWebSocket: true,
+          includePushNotifications: true,
+          includeMedia: true,
+          includeMaps: true,
+          includeSocialAuth: true,
+          includeThemeMode: true,
+          includeAccessibility: true,
+          graphqlClient: GraphqlClient.ferry,
+        ),
+        requiredPackages: ['cached_network_image: ^3.3.1'],
+        codeStyle: CodeStyleConfig(),
+        architecture: ArchitectureConfig(),
+      );
+
+      final yaml = sharedConfig.toYaml();
+      final reparsed = SharedBlueprintConfig.fromYaml(yaml);
+      final bp = reparsed.toBlueprintConfig('team_app');
+
+      expect(bp.includeHive, isTrue);
+      expect(bp.includePagination, isTrue);
+      expect(bp.includeAnalytics, isTrue);
+      expect(bp.analyticsProvider, AnalyticsProvider.sentry);
+      expect(bp.includeWebSocket, isTrue);
+      expect(bp.includePushNotifications, isTrue);
+      expect(bp.includeMedia, isTrue);
+      expect(bp.includeMaps, isTrue);
+      expect(bp.includeSocialAuth, isTrue);
+      expect(bp.includeThemeMode, isTrue);
+      expect(bp.includeAccessibility, isTrue);
+      expect(bp.graphqlClient, GraphqlClient.ferry);
+      expect(bp.extraPackages, ['cached_network_image: ^3.3.1']);
+    });
+
     test('creates default config', () {
       final config = SharedBlueprintConfig.defaultConfig();
 

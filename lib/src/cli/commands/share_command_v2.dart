@@ -58,17 +58,17 @@ class ShareCommandV2 extends BaseCommand {
 
       switch (subcommand) {
         case 'list':
-          return _handleList(repository, context);
+          return await _handleList(repository, context);
         case 'config':
-          return _handleConfig(repository, subArguments, context);
+          return await _handleConfig(repository, subArguments, context);
         case 'export':
-          return _handleExport(repository, subArguments, context);
+          return await _handleExport(repository, subArguments, context);
         case 'import':
-          return _handleImport(repository, subArguments, context);
+          return await _handleImport(repository, subArguments, context);
         case 'delete':
-          return _handleDelete(repository, subArguments, context);
+          return await _handleDelete(repository, subArguments, context);
         case 'validate':
-          return _handleValidate(repository, subArguments, context);
+          return await _handleValidate(repository, subArguments, context);
         default:
           return Result.failure(
             CommandError('Unknown subcommand: $subcommand', command: name),
@@ -157,11 +157,25 @@ class ShareCommandV2 extends BaseCommand {
         includeLocalization: cfg.includeLocalization,
         includeEnv: cfg.includeEnv,
         ciProvider: cfg.ciProvider,
+        includeHive: cfg.includeHive,
+        includePagination: cfg.includePagination,
+        includeAnalytics: cfg.includeAnalytics,
+        analyticsProvider: cfg.analyticsProvider,
+        apiConfig: cfg.apiConfig,
+        includeWebSocket: cfg.includeWebSocket,
+        includePushNotifications: cfg.includePushNotifications,
+        includeMedia: cfg.includeMedia,
+        includeMaps: cfg.includeMaps,
+        includeSocialAuth: cfg.includeSocialAuth,
+        includeThemeMode: cfg.includeThemeMode,
+        includeAccessibility: cfg.includeAccessibility,
+        graphqlClient: cfg.graphqlClient,
         includeAiGovernance: cfg.includeAiGovernance,
         aiGovernanceLevel: cfg.aiGovernanceLevel,
         aiCiMode: cfg.aiCiMode,
         aiOwner: cfg.aiOwner,
       ),
+      requiredPackages: cfg.extraPackages,
       codeStyle: CodeStyleConfig.defaults(),
       architecture: ArchitectureConfig.defaults(),
     );

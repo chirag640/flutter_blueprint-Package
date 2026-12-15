@@ -292,8 +292,11 @@ class InputValidator {
       fieldName: 'target directory',
     );
 
-    // Prevent operations on root directory
-    if (p.isRootRelative(validated) && p.split(validated).length == 1) {
+    // Prevent operations on filesystem or drive root directories (`/` on POSIX,
+    // `C:\` / `C:/` on Windows, or root-relative `\`).
+    if (validated == '/' ||
+        RegExp(r'^[A-Za-z]:/?$').hasMatch(validated) ||
+        (p.isRootRelative(validated) && p.split(validated).length == 1)) {
       throw ArgumentError('Cannot create project in root directory');
     }
 

@@ -1,6 +1,7 @@
 /// Shared blueprint configurations for team-wide project templates
 library;
 
+import 'api_config.dart';
 import 'blueprint_config.dart';
 
 /// Represents a shared blueprint configuration that can be used across teams
@@ -94,10 +95,24 @@ class SharedBlueprintConfig {
       includeEnv: defaults.includeEnv,
       includeApi: defaults.includeApi,
       includeTests: defaults.includeTests,
+      includeHive: defaults.includeHive,
+      includePagination: defaults.includePagination,
+      includeAnalytics: defaults.includeAnalytics,
+      analyticsProvider: defaults.analyticsProvider,
+      apiConfig: defaults.apiConfig ?? ApiConfig.modern,
+      includeWebSocket: defaults.includeWebSocket,
+      includePushNotifications: defaults.includePushNotifications,
+      includeMedia: defaults.includeMedia,
+      includeMaps: defaults.includeMaps,
+      includeSocialAuth: defaults.includeSocialAuth,
+      includeThemeMode: defaults.includeThemeMode,
+      includeAccessibility: defaults.includeAccessibility,
+      graphqlClient: defaults.graphqlClient,
       includeAiGovernance: defaults.includeAiGovernance,
       aiGovernanceLevel: defaults.aiGovernanceLevel,
       aiCiMode: defaults.aiCiMode,
       aiOwner: defaults.aiOwner,
+      extraPackages: requiredPackages,
     );
   }
 
@@ -131,6 +146,19 @@ class SharedConfigDefaults {
   final bool includeLocalization;
   final bool includeEnv;
   final CIProvider ciProvider;
+  final bool includeHive;
+  final bool includePagination;
+  final bool includeAnalytics;
+  final AnalyticsProvider analyticsProvider;
+  final ApiConfig? apiConfig;
+  final bool includeWebSocket;
+  final bool includePushNotifications;
+  final bool includeMedia;
+  final bool includeMaps;
+  final bool includeSocialAuth;
+  final bool includeThemeMode;
+  final bool includeAccessibility;
+  final GraphqlClient graphqlClient;
   final bool includeAiGovernance;
   final AIGovernanceLevel aiGovernanceLevel;
   final AICiMode aiCiMode;
@@ -145,6 +173,19 @@ class SharedConfigDefaults {
     this.includeLocalization = false,
     this.includeEnv = true,
     this.ciProvider = CIProvider.none,
+    this.includeHive = false,
+    this.includePagination = false,
+    this.includeAnalytics = false,
+    this.analyticsProvider = AnalyticsProvider.none,
+    this.apiConfig,
+    this.includeWebSocket = false,
+    this.includePushNotifications = false,
+    this.includeMedia = false,
+    this.includeMaps = false,
+    this.includeSocialAuth = false,
+    this.includeThemeMode = false,
+    this.includeAccessibility = false,
+    this.graphqlClient = GraphqlClient.none,
     this.includeAiGovernance = true,
     this.aiGovernanceLevel = AIGovernanceLevel.full,
     this.aiCiMode = AICiMode.advisory,
@@ -160,6 +201,12 @@ class SharedConfigDefaults {
         (yaml['ai_governance_level'] ?? yaml['aiGovernanceLevel']) as String?;
     final aiCiMode = (yaml['ai_ci_mode'] ?? yaml['aiCiMode']) as String?;
     final aiOwner = (yaml['ai_owner'] ?? yaml['aiOwner']) as String?;
+    final analyticsProvider = AnalyticsProvider.parse(
+      yaml['analytics_provider'] as String? ?? 'none',
+    );
+    final includeAnalytics = yaml['include_analytics'] as bool? ??
+        (analyticsProvider != AnalyticsProvider.none);
+    final rawApiConfig = yaml['api_config'];
 
     return SharedConfigDefaults(
       stateManagement: StateManagement.parse(
@@ -173,6 +220,24 @@ class SharedConfigDefaults {
       includeEnv: yaml['include_env'] as bool? ?? true,
       ciProvider: CIProvider.parse(
         yaml['ci_provider'] as String? ?? 'none',
+      ),
+      includeHive: yaml['include_hive'] as bool? ?? false,
+      includePagination: yaml['include_pagination'] as bool? ?? false,
+      includeAnalytics: includeAnalytics,
+      analyticsProvider: analyticsProvider,
+      apiConfig: rawApiConfig is Map
+          ? ApiConfig.fromMap(Map<String, dynamic>.from(rawApiConfig))
+          : null,
+      includeWebSocket: yaml['include_websocket'] as bool? ?? false,
+      includePushNotifications:
+          yaml['include_push_notifications'] as bool? ?? false,
+      includeMedia: yaml['include_media'] as bool? ?? false,
+      includeMaps: yaml['include_maps'] as bool? ?? false,
+      includeSocialAuth: yaml['include_social_auth'] as bool? ?? false,
+      includeThemeMode: yaml['include_theme_mode'] as bool? ?? false,
+      includeAccessibility: yaml['include_accessibility'] as bool? ?? false,
+      graphqlClient: GraphqlClient.parse(
+        yaml['graphql_client'] as String? ?? 'none',
       ),
       includeAiGovernance: aiEnabled ?? true,
       aiGovernanceLevel: AIGovernanceLevel.parse(
@@ -193,6 +258,22 @@ class SharedConfigDefaults {
       'include_localization': includeLocalization,
       'include_env': includeEnv,
       'ci_provider': ciProvider.label,
+      if (includeHive) 'include_hive': includeHive,
+      if (includePagination) 'include_pagination': includePagination,
+      if (includeAnalytics) 'include_analytics': includeAnalytics,
+      if (analyticsProvider != AnalyticsProvider.none)
+        'analytics_provider': analyticsProvider.label,
+      if (apiConfig != null) 'api_config': apiConfig!.toMap(),
+      if (includeWebSocket) 'include_websocket': includeWebSocket,
+      if (includePushNotifications)
+        'include_push_notifications': includePushNotifications,
+      if (includeMedia) 'include_media': includeMedia,
+      if (includeMaps) 'include_maps': includeMaps,
+      if (includeSocialAuth) 'include_social_auth': includeSocialAuth,
+      if (includeThemeMode) 'include_theme_mode': includeThemeMode,
+      if (includeAccessibility) 'include_accessibility': includeAccessibility,
+      if (graphqlClient != GraphqlClient.none)
+        'graphql_client': graphqlClient.label,
       'ai_governance': includeAiGovernance,
       'ai_governance_level': aiGovernanceLevel.label,
       'ai_ci_mode': aiCiMode.label,

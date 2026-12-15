@@ -14,6 +14,7 @@ import '../config/blueprint_manifest.dart';
 import '../core/errors.dart';
 import '../core/result.dart';
 import 'ai_governance_scaffolder.dart';
+import 'feature_overlay_builder.dart';
 import 'production_readiness_scaffolder.dart';
 import '../templates/core/template_engine.dart';
 import '../templates/core/template_interface.dart';
@@ -103,12 +104,14 @@ class ProjectGenerator {
       }
 
       // Render template files using the selected renderer (which may be wrapped
-      // in CachedTemplateRenderer for repeated identical configurations).
+      // in CachedTemplateRenderer for repeated identical configurations), then
+      // apply optional feature overlays and pubspec dependencies uniformly.
       final context = TemplateContext(
         config: config,
         projectPath: validatedPath,
       );
-      final generatedFiles = renderer.render(context);
+      final baseFiles = renderer.render(context);
+      final generatedFiles = FeatureOverlayBuilder.apply(config, baseFiles);
 
       // Write files in parallel for better performance
       _logger.info('📝 Writing files...');

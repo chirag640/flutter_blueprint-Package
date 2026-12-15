@@ -238,6 +238,7 @@ class BlueprintConfig {
     this.aiGovernanceLevel = AIGovernanceLevel.full,
     this.aiCiMode = AICiMode.advisory,
     this.aiOwner = '@your-github-handle',
+    this.extraPackages = const [],
   });
 
   /// The name of the Flutter application (must be valid Dart package name).
@@ -318,6 +319,10 @@ class BlueprintConfig {
   /// Owner handle used for generated CODEOWNERS entries.
   final String aiOwner;
 
+  /// Additional pub packages (for example from a shared team config) to
+  /// ensure are declared in the generated `pubspec.yaml`.
+  final List<String> extraPackages;
+
   /// Whether the project includes any GraphQL support.
   bool get includeGraphql => graphqlClient != GraphqlClient.none;
 
@@ -374,6 +379,7 @@ class BlueprintConfig {
     AIGovernanceLevel? aiGovernanceLevel,
     AICiMode? aiCiMode,
     String? aiOwner,
+    List<String>? extraPackages,
   }) {
     return BlueprintConfig(
       appName: appName ?? this.appName,
@@ -403,6 +409,7 @@ class BlueprintConfig {
       aiGovernanceLevel: aiGovernanceLevel ?? this.aiGovernanceLevel,
       aiCiMode: aiCiMode ?? this.aiCiMode,
       aiOwner: aiOwner ?? this.aiOwner,
+      extraPackages: extraPackages ?? this.extraPackages,
     );
   }
 
@@ -439,6 +446,7 @@ class BlueprintConfig {
         'ci_mode': aiCiMode.label,
         'owner': aiOwner,
       },
+      if (extraPackages.isNotEmpty) 'extra_packages': extraPackages,
     };
   }
 
@@ -544,6 +552,10 @@ class BlueprintConfig {
               aiGovernance['owner'] ??
               '@your-github-handle')
           .toString(),
+      extraPackages: (map['extra_packages'] as List<Object?>? ?? const [])
+          .map((e) => e.toString())
+          .where((e) => e.trim().isNotEmpty)
+          .toList(),
     );
   }
 

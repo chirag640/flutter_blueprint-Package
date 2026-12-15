@@ -3,8 +3,6 @@
 /// Extracted from the monolithic CliRunner._runInit method.
 library;
 
-import 'dart:io';
-
 import 'package:args/args.dart';
 import 'package:path/path.dart' as p;
 
@@ -27,9 +25,9 @@ import '../../utils/dependency_manager.dart';
 class InitCommand extends BaseCommand {
   InitCommand({
     ProjectGenerator? generator,
-  }) : _generator = generator ?? ProjectGenerator();
+  }) : _injectedGenerator = generator;
 
-  final ProjectGenerator _generator;
+  final ProjectGenerator? _injectedGenerator;
 
   @override
   String get name => 'init';
@@ -69,6 +67,17 @@ class InitCommand extends BaseCommand {
           help: 'Owner handle for generated CODEOWNERS entries')
       ..addOption('from-config',
           help: 'Load project settings from a shared configuration')
+      ..addOption('preset',
+          help: 'Configuration preset (quick, standard, enterprise)',
+          allowed: ['quick', 'standard', 'enterprise'])
+      ..addOption('output',
+          abbr: 'o',
+          help: 'Target parent directory (defaults to current directory)')
+      ..addFlag('yes',
+          abbr: 'y', negatable: false, help: 'Skip confirmation prompts')
+      ..addFlag('no-pub',
+          negatable: false,
+          help: 'Skip running flutter create and flutter pub get')
       ..addFlag('preview',
           help: 'Show project structure preview', defaultsTo: null)
       ..addFlag('latest-deps',
@@ -114,13 +123,15 @@ class InitCommand extends BaseCommand {
         }
       }
 
-      // If no app name and interactive, launch wizard
+      // If no app name and interactive, launch streamlined wizard
       if (appName.isEmpty && context.prompter.isInteractive) {
-        return _runWizardMode(context);
+        return await _runWizardMode(args, context);
       }
 
-      // Gather config from flags
+      // Gather config from flags / preset / shared config
       final config = await _gatherConfig(args, appName, context);
+      final skipPrompts = args['yes'] as bool;
+      final skipFlutterBootstrap = args['no-pub'] as bool;
 
       // Show preview if requested
       final showPreview = args['preview'] as bool? ?? false;
@@ -128,14 +139,16 @@ class InitCommand extends BaseCommand {
         final previewer = ProjectPreview(logger: context.logger);
         previewer.show(config);
 
-        final confirmed = await context.prompter.confirm(
-          '🚀 Proceed with generation?',
-          defaultValue: true,
-        );
-        if (!confirmed) {
-          return const Result.success(
-            CommandResult.ok('Cancelled. No files were created.'),
+        if (!skipPrompts) {
+          final confirmed = await context.prompter.confirm(
+            '🚀 Proceed with generation?',
+            defaultValue: true,
           );
+          if (!confirmed) {
+            return const Result.success(
+              CommandResult.ok('Cancelled. No files were created.'),
+            );
+          }
         }
       }
 
@@ -156,11 +169,12 @@ class InitCommand extends BaseCommand {
         );
       }
 
-      // Generate project inside the context working directory so callers and
-      // tests can override the target root via CommandContext.
-      final targetPath = p.join(context.workingDirectory, config.appName);
+      // Resolve target path inside --output (if specified) or context directory.
+      final outputRoot = _resolveOutputRoot(args, context);
+      final targetPath = p.join(outputRoot, config.appName);
+      final generator = _resolveGenerator(skipFlutterBootstrap);
 
-      final genResult = await _generator.generate(config, targetPath);
+      final genResult = await generator.generate(config, targetPath);
       if (genResult.isFailure) {
         return Result.failure(
           CommandError(
@@ -183,12 +197,16 @@ class InitCommand extends BaseCommand {
     }
   }
 
-  /// Interactive wizard mode - guides user through all configuration options.
+  /// Interactive wizard mode with fast Quick Start, Standard, and Custom
+  /// paths so developers are never forced through 10+ prompts unnecessarily.
   Future<Result<CommandResult, CommandError>> _runWizardMode(
+    ArgResults args,
     CommandContext context,
   ) async {
     final logger = context.logger;
     final prompter = context.prompter;
+    final skipPrompts = args['yes'] as bool;
+    final skipFlutterBootstrap = args['no-pub'] as bool;
 
     logger.info('');
     logger.info('🎯 Welcome to flutter_blueprint!');
@@ -196,11 +214,8 @@ class InitCommand extends BaseCommand {
       '   Let\'s create your Flutter app with professional architecture.',
     );
     logger.info('');
-    logger.info(
-        '📌 Every project starts blank — add domain features as you need them.');
-    logger.info('');
 
-    // App name with validation
+    // Step 1: App name with validation
     String appName;
     while (true) {
       appName = await prompter.prompt('📱 App name', defaultValue: 'my_app');
@@ -217,6 +232,59 @@ class InitCommand extends BaseCommand {
       }
     }
 
+    // Step 2: State management
+    logger.info('');
+    final stateChoice = await prompter.choose(
+      '🎯 Choose state management',
+      [
+        'riverpod   — Providers & StateNotifier (safe & testable)',
+        'provider   — ChangeNotifier + Consumer (simple & lightweight)',
+        'bloc       — Event/State streams (strict & scalable)',
+        'getx       — GetxController + Obx (all-in-one: state, routing, DI)',
+      ],
+      defaultValue: 'riverpod   — Providers & StateNotifier (safe & testable)',
+    );
+    final stateMgmt =
+        StateManagement.parse(stateChoice.split(' ').first.trim());
+
+    // Step 3: Fast setup path choice to avoid lengthy repetitive prompting
+    logger.info('');
+    final setupMode = await prompter.choose(
+      '⚡ Choose setup speed',
+      [
+        'Quick Start (Recommended) — Mobile, REST API, Theme, Tests',
+        'Standard — Choose platforms, CI/CD, and common features',
+        'Custom — Full step-by-step configuration',
+      ],
+      defaultValue:
+          'Quick Start (Recommended) — Mobile, REST API, Theme, Tests',
+    );
+
+    if (setupMode.startsWith('Quick Start')) {
+      final quickConfig = BlueprintConfig(
+        appName: appName,
+        stateManagement: stateMgmt,
+        platforms: const [TargetPlatform.mobile],
+        includeTheme: true,
+        includeLocalization: false,
+        includeEnv: true,
+        includeApi: true,
+        includeTests: true,
+        includeAiGovernance: true,
+        aiGovernanceLevel: AIGovernanceLevel.minimal,
+      );
+      return _finalizeWizardGeneration(
+        quickConfig,
+        args,
+        context,
+        skipPrompts: skipPrompts,
+        skipFlutterBootstrap: skipFlutterBootstrap,
+        showAdvancedPrompts: false,
+      );
+    }
+
+    final isCustomMode = setupMode.startsWith('Custom');
+
     // Platforms
     logger.info('');
     final platformSelections = await prompter.multiSelect(
@@ -225,21 +293,6 @@ class InitCommand extends BaseCommand {
       defaultValues: ['Mobile (iOS & Android)'],
     );
     final targetPlatforms = _parsePlatformSelections(platformSelections);
-
-    // State management
-    logger.info('');
-    final stateChoice = await prompter.choose(
-      '🎯 Choose state management',
-      [
-        'provider   — ChangeNotifier + Consumer (simple & lightweight)',
-        'riverpod   — Providers & StateNotifier (safe & testable)',
-        'bloc       — Event/State streams (strict & scalable)',
-        'getx       — GetxController + Obx (all-in-one: state, routing, DI)',
-      ],
-      defaultValue: 'riverpod   — Providers & StateNotifier (safe & testable)',
-    );
-    final stateMgmt =
-        StateManagement.parse(stateChoice.split(' ').first.trim());
 
     // CI/CD
     logger.info('');
@@ -274,6 +327,7 @@ class InitCommand extends BaseCommand {
       defaultValues: [
         'Theme system (Light/Dark modes)',
         'REST API client (Dio + interceptors)',
+        'Test scaffolding',
       ],
     );
 
@@ -291,75 +345,81 @@ class InitCommand extends BaseCommand {
       analyticsProvider = AnalyticsProvider.parse(providerChoice);
     }
 
-    // GraphQL client
-    logger.info('');
-    final graphqlChoice = await prompter.choose(
-      '🔌 Include GraphQL support?',
-      [
-        'none             — REST/Dio only (no GraphQL)',
-        'graphql_flutter  — Simple queries, mutations & subscriptions',
-        'ferry            — Type-safe code generation (requires build_runner)',
-      ],
-      defaultValue: 'none             — REST/Dio only (no GraphQL)',
-    );
-    final graphqlClient = GraphqlClient.parse(
-      graphqlChoice.split(' ').first.trim(),
-    );
-
-    if (graphqlClient == GraphqlClient.ferry) {
-      logger.info('');
-      logger.info('💡 ferry setup: after generation, run:');
-      logger
-          .info('   dart run build_runner build --delete-conflicting-outputs');
-    }
-
-    // API config
+    GraphqlClient graphqlClient = GraphqlClient.none;
     ApiConfig apiConfig = ApiConfig.modern;
-    if (features['api']!) {
-      logger.info('');
-      final apiChoice = await prompter.choose(
-        '🔌 Choose your backend type',
-        [
-          'Modern REST (HTTP 200 + JSON data)',
-          'Legacy .NET (success: true/false)',
-          'Laravel (data wrapper)',
-          'Django REST (results array)',
-          'Custom (configure manually)',
-        ],
-        defaultValue: 'Modern REST (HTTP 200 + JSON data)',
-      );
-      apiConfig = _parseApiChoice(apiChoice);
-      if (apiChoice.startsWith('Custom')) {
-        apiConfig = await _promptForCustomApiConfig(prompter, logger);
-      }
-    }
-
-    // AI governance scaffolding
-    logger.info('');
-    final includeAiGovernance = await prompter.confirm(
-      '🧠 Scaffold AI governance files (.github + .cursor)?',
-      defaultValue: true,
-    );
-    var aiGovernanceLevel = AIGovernanceLevel.full;
+    var includeAiGovernance = true;
+    var aiGovernanceLevel = AIGovernanceLevel.standard;
     var aiCiMode = AICiMode.advisory;
     var aiOwner = '@your-github-handle';
-    if (includeAiGovernance) {
-      final levelChoice = await prompter.choose(
-        '📁 Choose AI governance scaffold depth',
-        ['minimal', 'standard', 'full'],
-        defaultValue: 'full',
+
+    if (isCustomMode) {
+      // GraphQL client
+      logger.info('');
+      final graphqlChoice = await prompter.choose(
+        '🔌 Include GraphQL support?',
+        [
+          'none             — REST/Dio only (no GraphQL)',
+          'graphql_flutter  — Simple queries, mutations & subscriptions',
+          'ferry            — Type-safe code generation (requires build_runner)',
+        ],
+        defaultValue: 'none             — REST/Dio only (no GraphQL)',
       );
-      aiGovernanceLevel = AIGovernanceLevel.parse(levelChoice);
-      final aiCiModeChoice = await prompter.choose(
-        '🧪 Choose AI governance CI mode',
-        ['advisory', 'mixed', 'blocking'],
-        defaultValue: 'advisory',
+      graphqlClient = GraphqlClient.parse(
+        graphqlChoice.split(' ').first.trim(),
       );
-      aiCiMode = AICiMode.parse(aiCiModeChoice);
-      aiOwner = await prompter.prompt(
-        '👤 CODEOWNERS handle',
-        defaultValue: '@your-github-handle',
+
+      if (graphqlClient == GraphqlClient.ferry) {
+        logger.info('');
+        logger.info('💡 ferry setup: after generation, run:');
+        logger.info(
+            '   dart run build_runner build --delete-conflicting-outputs');
+      }
+
+      // API config
+      if (features['api']!) {
+        logger.info('');
+        final apiChoice = await prompter.choose(
+          '🔌 Choose your backend type',
+          [
+            'Modern REST (HTTP 200 + JSON data)',
+            'Legacy .NET (success: true/false)',
+            'Laravel (data wrapper)',
+            'Django REST (results array)',
+            'Custom (configure manually)',
+          ],
+          defaultValue: 'Modern REST (HTTP 200 + JSON data)',
+        );
+        apiConfig = _parseApiChoice(apiChoice);
+        if (apiChoice.startsWith('Custom')) {
+          apiConfig = await _promptForCustomApiConfig(prompter, logger);
+        }
+      }
+
+      // AI governance scaffolding
+      logger.info('');
+      includeAiGovernance = await prompter.confirm(
+        '🧠 Scaffold AI governance files (.github + .cursor)?',
+        defaultValue: true,
       );
+      aiGovernanceLevel = AIGovernanceLevel.full;
+      if (includeAiGovernance) {
+        final levelChoice = await prompter.choose(
+          '📁 Choose AI governance scaffold depth',
+          ['minimal', 'standard', 'full'],
+          defaultValue: 'full',
+        );
+        aiGovernanceLevel = AIGovernanceLevel.parse(levelChoice);
+        final aiCiModeChoice = await prompter.choose(
+          '🧪 Choose AI governance CI mode',
+          ['advisory', 'mixed', 'blocking'],
+          defaultValue: 'advisory',
+        );
+        aiCiMode = AICiMode.parse(aiCiModeChoice);
+        aiOwner = await prompter.prompt(
+          '👤 CODEOWNERS handle',
+          defaultValue: '@your-github-handle',
+        );
+      }
     }
 
     // Build config
@@ -392,28 +452,47 @@ class InitCommand extends BaseCommand {
       aiOwner: aiOwner,
     );
 
-    // Summary
+    return _finalizeWizardGeneration(
+      config,
+      args,
+      context,
+      skipPrompts: skipPrompts,
+      skipFlutterBootstrap: skipFlutterBootstrap,
+      showAdvancedPrompts: isCustomMode,
+    );
+  }
+
+  Future<Result<CommandResult, CommandError>> _finalizeWizardGeneration(
+    BlueprintConfig config,
+    ArgResults args,
+    CommandContext context, {
+    required bool skipPrompts,
+    required bool skipFlutterBootstrap,
+    required bool showAdvancedPrompts,
+  }) async {
+    final logger = context.logger;
+    final prompter = context.prompter;
+
     _printConfigSummary(logger, config);
 
-    // Preview
-    final wantPreview = await prompter.confirm(
-      '🏗️  Show project structure preview?',
-      defaultValue: true,
-    );
-    if (wantPreview) {
-      ProjectPreview(logger: logger).show(config);
+    if (showAdvancedPrompts) {
+      final wantPreview = await prompter.confirm(
+        '🏗️  Show project structure preview?',
+        defaultValue: false,
+      );
+      if (wantPreview) {
+        ProjectPreview(logger: logger).show(config);
+      }
+
+      final fetchLatest = await prompter.confirm(
+        '🔍 Fetch latest dependency versions?',
+        defaultValue: false,
+      );
+      if (fetchLatest) {
+        await _fetchLatestDeps(config, logger);
+      }
     }
 
-    // Latest deps
-    final fetchLatest = await prompter.confirm(
-      '🔍 Fetch latest dependency versions?',
-      defaultValue: false,
-    );
-    if (fetchLatest) {
-      await _fetchLatestDeps(config, logger);
-    }
-
-    // Validate
     final validationErrors = config.validate();
     if (validationErrors.isNotEmpty) {
       return Result.failure(
@@ -424,22 +503,23 @@ class InitCommand extends BaseCommand {
       );
     }
 
-    // Confirm
-    logger.info('');
-    final confirmed = await prompter.confirm(
-      '🚀 Ready to generate your app?',
-      defaultValue: true,
-    );
-    if (!confirmed) {
-      return const Result.success(
-        CommandResult.ok('Cancelled. No files were created.'),
+    if (!skipPrompts) {
+      logger.info('');
+      final confirmed = await prompter.confirm(
+        '🚀 Ready to generate your app?',
+        defaultValue: true,
       );
+      if (!confirmed) {
+        return const Result.success(
+          CommandResult.ok('Cancelled. No files were created.'),
+        );
+      }
     }
 
-    // Generate inside the command context working directory and propagate
-    // any generation failures as a Result failure rather than ignoring them.
-    final targetPath = p.join(context.workingDirectory, config.appName);
-    final genResult = await _generator.generate(config, targetPath);
+    final outputRoot = _resolveOutputRoot(args, context);
+    final targetPath = p.join(outputRoot, config.appName);
+    final generator = _resolveGenerator(skipFlutterBootstrap);
+    final genResult = await generator.generate(config, targetPath);
     if (genResult.isFailure) {
       return Result.failure(
         CommandError(
@@ -450,11 +530,26 @@ class InitCommand extends BaseCommand {
       );
     }
 
-    context.logger.success(
+    logger.success(
       '✅ Generated ${genResult.valueOrNull!.filesGenerated} files',
     );
 
     return const Result.success(CommandResult.ok('Project created'));
+  }
+
+  ProjectGenerator _resolveGenerator(bool skipFlutterBootstrap) {
+    if (_injectedGenerator != null) {
+      return _injectedGenerator;
+    }
+    return ProjectGenerator(runFlutterBootstrap: !skipFlutterBootstrap);
+  }
+
+  String _resolveOutputRoot(ArgResults args, CommandContext context) {
+    final outputArg = (args['output'] as String?)?.trim();
+    if (outputArg == null || outputArg.isEmpty) {
+      return context.workingDirectory;
+    }
+    return InputValidator.validateTargetDirectory(outputArg);
   }
 
   Future<BlueprintConfig> _gatherConfig(
@@ -501,21 +596,35 @@ class InitCommand extends BaseCommand {
       }
     }
 
+    final preset = results['preset'] as String?;
     final stateArg = results['state'] as String?;
+    final ciArg = results['ci'] as String?;
+    final platformsArg = results['platforms'] as String?;
+    final analyticsArg = results['analytics'] as String?;
+    final graphqlArg = results['graphql-client'] as String? ?? 'none';
+
+    // Apply preset baselines so developers can scaffold in one short command
+    // (`--preset quick|standard|enterprise`) while still overriding any flag.
+    final isQuickPreset = preset == 'quick';
+    final isStandardPreset = preset == 'standard';
+    final isEnterprisePreset = preset == 'enterprise';
+
     final stateMgmt = stateArg != null
         ? StateManagement.parse(stateArg)
-        : StateManagement.provider;
+        : (isQuickPreset || isEnterprisePreset
+            ? StateManagement.riverpod
+            : StateManagement.provider);
 
-    final ciArg = results['ci'] as String?;
-    final ciProvider =
-        ciArg != null ? CIProvider.parse(ciArg) : CIProvider.none;
+    final ciProvider = ciArg != null
+        ? CIProvider.parse(ciArg)
+        : (isEnterprisePreset ? CIProvider.github : CIProvider.none);
 
-    final platformsArg = results['platforms'] as String?;
     final targetPlatforms = platformsArg != null
         ? TargetPlatform.parseMultiple(platformsArg)
-        : [TargetPlatform.mobile];
+        : (isEnterprisePreset
+            ? const [TargetPlatform.mobile, TargetPlatform.web]
+            : const [TargetPlatform.mobile]);
 
-    final analyticsArg = results['analytics'] as String?;
     final bool includeAnalytics;
     final AnalyticsProvider analyticsProvider;
     if (analyticsArg != null && analyticsArg != 'none') {
@@ -526,15 +635,19 @@ class InitCommand extends BaseCommand {
       analyticsProvider = AnalyticsProvider.none;
     }
 
-    final graphqlArg = results['graphql-client'] as String? ?? 'none';
     final graphqlClient = GraphqlClient.parse(graphqlArg);
     final includeAiGovernance =
         _resolveBool(results, 'with-ai-governance', true);
     final aiGovernanceLevelArg = results['ai-governance-level'] as String?;
     final aiCiModeArg = results['ai-ci-mode'] as String?;
+    final defaultGovLevel = isQuickPreset
+        ? AIGovernanceLevel.minimal
+        : isStandardPreset
+            ? AIGovernanceLevel.standard
+            : AIGovernanceLevel.full;
     final aiGovernanceLevel = aiGovernanceLevelArg != null
         ? AIGovernanceLevel.parse(aiGovernanceLevelArg)
-        : AIGovernanceLevel.full;
+        : defaultGovLevel;
     final aiCiMode =
         aiCiModeArg != null ? AICiMode.parse(aiCiModeArg) : AICiMode.advisory;
     final aiOwner = (results['ai-owner'] as String?)?.trim().isNotEmpty == true
@@ -547,12 +660,17 @@ class InitCommand extends BaseCommand {
       stateManagement: stateMgmt,
       ciProvider: ciProvider,
       includeTheme: _resolveBool(results, 'theme', true),
-      includeLocalization: _resolveBool(results, 'localization', false),
+      includeLocalization: _resolveBool(
+        results,
+        'localization',
+        isStandardPreset || isEnterprisePreset,
+      ),
       includeEnv: _resolveBool(results, 'env', true),
       includeApi: _resolveBool(results, 'api', true),
       includeTests: _resolveBool(results, 'tests', true),
-      includeHive: _resolveBool(results, 'hive', false),
-      includePagination: _resolveBool(results, 'pagination', false),
+      includeHive: _resolveBool(results, 'hive', isEnterprisePreset),
+      includePagination:
+          _resolveBool(results, 'pagination', isEnterprisePreset),
       includeAnalytics: includeAnalytics,
       analyticsProvider: analyticsProvider,
       includeWebSocket: _resolveBool(results, 'websocket', false),
@@ -562,7 +680,7 @@ class InitCommand extends BaseCommand {
       includeMaps: _resolveBool(results, 'maps', false),
       includeSocialAuth: _resolveBool(results, 'social-auth', false),
       includeThemeMode: _resolveBool(results, 'theme-mode', false),
-      includeAccessibility: _resolveBool(results, 'a11y', false),
+      includeAccessibility: _resolveBool(results, 'a11y', isEnterprisePreset),
       graphqlClient: graphqlClient,
       includeAiGovernance: includeAiGovernance,
       aiGovernanceLevel: aiGovernanceLevel,

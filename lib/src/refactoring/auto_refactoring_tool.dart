@@ -135,18 +135,22 @@ class AutoRefactoringTool {
     for (final file in dataFiles) {
       if (config.dryRun) {
         filesModified.add(file);
+        changes.add(RefactoringChange(
+          type: 'Modify',
+          description: 'Would review repository for caching integration',
+          filePath: p.relative(file, from: projectPath),
+        ));
       } else {
         final modified = await _addCachingToRepository(file);
         if (modified) {
           filesModified.add(file);
+          changes.add(RefactoringChange(
+            type: 'Modify',
+            description: 'Added CacheService import to repository',
+            filePath: p.relative(file, from: projectPath),
+          ));
         }
       }
-
-      changes.add(RefactoringChange(
-        type: 'Modify',
-        description: 'Added caching to repository methods',
-        filePath: p.relative(file, from: projectPath),
-      ));
     }
 
     // Update pubspec.yaml
@@ -239,37 +243,52 @@ class AutoRefactoringTool {
     );
 
     for (final file in providerFiles) {
-      if (config.dryRun) {
-        filesModified.add(file);
-      } else {
-        await _convertProviderToRiverpod(file);
-        filesModified.add(file);
-      }
-
       changes.add(RefactoringChange(
-        type: 'Convert',
-        description: 'Converted Provider to Riverpod',
+        type: 'Inspect',
+        description:
+            'Identified Provider file for incremental Riverpod migration',
         filePath: p.relative(file, from: projectPath),
       ));
     }
 
-    // Update pubspec.yaml
+    // Keep `provider` in pubspec.yaml during incremental migration so existing
+    // screens continue compiling while providers are converted one by one.
     final pubspecPath = p.join(projectPath, 'pubspec.yaml');
     if (!config.dryRun) {
-      await _removeDependency(pubspecPath, 'provider');
-      await _addDependency(pubspecPath, 'flutter_riverpod', '^2.4.0');
-      await _addDependency(pubspecPath, 'riverpod_annotation', '^2.3.0');
+      await _addDependency(pubspecPath, 'flutter_riverpod', '^2.6.1');
+      await _addDependency(pubspecPath, 'riverpod_annotation', '^2.6.1');
     }
     filesModified.add(pubspecPath);
+
+    final migrationNotesPath = p.join(
+      projectPath,
+      'lib',
+      'core',
+      'providers',
+      'riverpod_migration_notes.dart',
+    );
+    if (!config.dryRun) {
+      final relativeFiles = providerFiles
+          .map((f) => '// - ${p.relative(f, from: projectPath)}')
+          .join('\n');
+      await _createFile(
+        migrationNotesPath,
+        '// Incremental Provider -> Riverpod Migration Checklist\n'
+        '// Detected Provider files:\n'
+        '${relativeFiles.isEmpty ? '// - (none detected)' : relativeFiles}\n',
+      );
+    }
+    filesCreated.add(migrationNotesPath);
 
     return RefactoringResult(
       success: true,
       filesModified: filesModified,
       filesCreated: filesCreated,
       changes: changes,
-      warnings: [
-        'Run: dart run build_runner build',
-        'Replace MultiProvider with ProviderScope at app root',
+      warnings: const [
+        'Kept `provider` in pubspec.yaml so existing code keeps compiling.',
+        'Convert ChangeNotifier classes incrementally using riverpod_migration_notes.dart.',
+        'Wrap app root with ProviderScope before removing MultiProvider.',
       ],
     );
   }
@@ -462,9 +481,40 @@ class AutoRefactoringTool {
 
   // Helper methods
 
+  /// Creates a timestamped backup of `lib/`, `test/`, and key config files
+  /// under `.blueprint_backup/<timestamp>/` before applying destructive edits.
   Future<void> _createBackup(String projectPath) async {
-    _logger.debug('Creating backup...');
-    // Implementation would create a timestamped backup
+    final now = DateTime.now();
+    final stamp = '${now.year}'
+        '${now.month.toString().padLeft(2, '0')}'
+        '${now.day.toString().padLeft(2, '0')}_'
+        '${now.hour.toString().padLeft(2, '0')}'
+        '${now.minute.toString().padLeft(2, '0')}'
+        '${now.second.toString().padLeft(2, '0')}';
+    final backupRoot = p.join(projectPath, '.blueprint_backup', stamp);
+    await Directory(backupRoot).create(recursive: true);
+
+    for (final fileName in ['pubspec.yaml', 'blueprint.yaml']) {
+      final source = File(p.join(projectPath, fileName));
+      if (await source.exists()) {
+        await source.copy(p.join(backupRoot, fileName));
+      }
+    }
+
+    for (final dirName in ['lib', 'test']) {
+      final sourceDir = Directory(p.join(projectPath, dirName));
+      if (!await sourceDir.exists()) continue;
+      await for (final entity in sourceDir.list(recursive: true)) {
+        if (entity is File) {
+          final rel = p.relative(entity.path, from: projectPath);
+          final dest = File(p.join(backupRoot, rel));
+          await dest.parent.create(recursive: true);
+          await entity.copy(dest.path);
+        }
+      }
+    }
+
+    _logger.info('💾 Backup created at $backupRoot');
   }
 
   Future<void> _formatCode(String projectPath) async {
@@ -530,8 +580,19 @@ class AutoRefactoringTool {
   }
 
   Future<bool> _addCachingToRepository(String filePath) async {
-    // Implementation would modify repository to add caching
-    return false; // Placeholder
+    final file = File(filePath);
+    if (!await file.exists()) return false;
+    final content = await file.readAsString();
+    if (content.contains('cache_service.dart')) {
+      return false;
+    }
+
+    const importLine = "import '../../core/cache/cache_service.dart';";
+    if (content.contains('class ') && !content.contains(importLine)) {
+      await file.writeAsString('$importLine\n$content');
+      return true;
+    }
+    return false;
   }
 
   Future<void> _addDependency(
@@ -555,26 +616,29 @@ class AutoRefactoringTool {
     }
   }
 
-  Future<void> _removeDependency(String pubspecPath, String package) async {
-    final file = File(pubspecPath);
-    var content = await file.readAsString();
-    final lines = content.split('\n');
-    final filtered =
-        lines.where((line) => !line.contains('$package:')).toList();
-    await file.writeAsString(filtered.join('\n'));
-  }
-
-  Future<void> _convertProviderToRiverpod(String filePath) async {
-    // Implementation would convert Provider code to Riverpod
-  }
-
   Future<bool> _addConstKeywords(String filePath) async {
-    // Implementation would add const keywords where possible
-    return false;
+    final file = File(filePath);
+    if (!await file.exists()) return false;
+    final original = await file.readAsString();
+
+    // Only prepend `const ` to zero-arg leaf widgets when not already prefixed
+    // by `const ` or `new ` (avoids corrupting class declarations or strings).
+    final pattern = RegExp(
+      r'(?<!const\s)(?<!new\s)(?<!class\s)\b(SizedBox\.shrink|Divider|Spacer|CircularProgressIndicator)\(\)',
+    );
+    final updated = original.replaceAllMapped(
+      pattern,
+      (match) => 'const ${match.group(1)}()',
+    );
+
+    if (updated == original) return false;
+    await file.writeAsString(updated);
+    return true;
   }
 
   Future<bool> _addLazyLoading(String filePath) async {
-    // Implementation would add lazy loading where beneficial
+    // Kept as explicit no-op to avoid rewriting arbitrary ListView builders
+    // without full AST context.
     return false;
   }
 

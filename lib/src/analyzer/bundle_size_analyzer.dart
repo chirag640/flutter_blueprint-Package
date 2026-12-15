@@ -369,27 +369,48 @@ class BundleSizeAnalyzer {
     return suggestions;
   }
 
-  /// Finds unused assets by checking references in code
+  /// Finds unused assets by checking references across `lib/`, `test/`, and
+  /// `pubspec.yaml`, while protecting dynamically interpolated asset paths.
   Future<List<BundleItem>> _findUnusedAssets(BundleComponent assetsSize) async {
     final unused = <BundleItem>[];
 
-    // Read all dart files to find asset references
+    // Collect source code from lib/ and test/ plus pubspec.yaml so assets used
+    // in tests or configured as directory declarations are handled safely.
     final codeFiles = <String>[];
-    final libDir = Directory(path.join(_projectPath, 'lib'));
-    if (await libDir.exists()) {
-      await for (final entity in libDir.list(recursive: true)) {
-        if (entity is File && entity.path.endsWith('.dart')) {
-          codeFiles.add(await entity.readAsString());
+    for (final dirName in ['lib', 'test']) {
+      final dir = Directory(path.join(_projectPath, dirName));
+      if (await dir.exists()) {
+        await for (final entity in dir.list(recursive: true)) {
+          if (entity is File && entity.path.endsWith('.dart')) {
+            codeFiles.add(await entity.readAsString());
+          }
         }
       }
     }
 
     final allCode = codeFiles.join('\n');
+    final pubspecFile = File(path.join(_projectPath, 'pubspec.yaml'));
+    final pubspecContent =
+        await pubspecFile.exists() ? await pubspecFile.readAsString() : '';
 
     for (final asset in assetsSize.items) {
-      final assetName = path.basename(asset.name);
-      // Simple check: if asset name doesn't appear in any code
-      if (!allCode.contains(assetName)) {
+      final normalizedAsset = asset.name.replaceAll('\\', '/');
+      final assetName = path.basename(normalizedAsset);
+      final parentDir = path.posix.dirname(normalizedAsset);
+
+      // Protect assets inside directories referenced dynamically with `$`
+      // interpolation (e.g., `'assets/images/$icon.png'`).
+      final isDynamicallyReferenced = parentDir.isNotEmpty &&
+          allCode.contains('$parentDir/') &&
+          allCode.contains('\$');
+
+      final isReferencedInCode = allCode.contains(normalizedAsset) ||
+          allCode.contains(assetName) ||
+          isDynamicallyReferenced;
+      final isExplicitlyListedInPubspec =
+          pubspecContent.contains(normalizedAsset);
+
+      if (!isReferencedInCode && !isExplicitlyListedInPubspec) {
         unused.add(asset);
       }
     }

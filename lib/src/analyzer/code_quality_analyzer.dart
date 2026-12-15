@@ -105,26 +105,33 @@ class CodeQualityAnalyzer {
     final issues = <QualityIssue>[];
     final lines = content.split('\n');
 
+    // Respect file-level suppressions (`// ignore_for_file: ...`).
+    final ignoreAll = content.contains('// ignore_for_file: all');
+
     // Run all checks
-    issues.addAll(_findMagicNumbers(filePath, lines));
-    issues.addAll(_findMissingErrorHandling(filePath, lines));
-    issues.addAll(_findUndocumentedPublicAPIs(filePath, lines));
+    if (!ignoreAll) {
+      issues.addAll(_findMagicNumbers(filePath, lines));
+      issues.addAll(_findMissingErrorHandling(filePath, lines));
+      issues.addAll(_findUndocumentedPublicAPIs(filePath, lines));
 
-    if (checkPerformance) {
-      issues.addAll(_findMissingConst(filePath, lines));
-      issues.addAll(_findInefficientBuilds(filePath, lines));
+      if (checkPerformance) {
+        issues.addAll(_findMissingConst(filePath, lines));
+        issues.addAll(_findInefficientBuilds(filePath, lines));
+      }
+
+      if (checkAccessibility) {
+        issues.addAll(_findMissingSemanticLabels(filePath, lines));
+      }
+
+      if (strictMode) {
+        issues.addAll(_findStateManagementAntiPatterns(filePath, lines));
+        issues.addAll(_findPotentialMemoryLeaks(filePath, lines));
+      }
     }
 
-    if (checkAccessibility) {
-      issues.addAll(_findMissingSemanticLabels(filePath, lines));
-    }
-
-    if (strictMode) {
-      issues.addAll(_findStateManagementAntiPatterns(filePath, lines));
-      issues.addAll(_findPotentialMemoryLeaks(filePath, lines));
-    }
-
-    return issues;
+    return issues
+        .where((issue) => !_isLineIgnored(lines, issue.line, issue.type.name))
+        .toList();
   }
 
   /// Finds magic numbers (hardcoded numeric literals).
@@ -138,24 +145,28 @@ class CodeQualityAnalyzer {
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
 
-      // Skip comments and strings
+      // Skip comments and lines without numeric literals
       if (line.trim().startsWith('//') || line.trim().startsWith('*')) {
         continue;
       }
 
-      final matches = magicNumberPattern.allMatches(line);
+      // Strip quoted string literals before checking for magic numbers so
+      // version strings, URLs, or copy inside strings are not flagged.
+      final codeOnly = line.replaceAll(RegExp(r'''(['"]).*?\1'''), '');
+
+      final matches = magicNumberPattern.allMatches(codeOnly);
       for (final match in matches) {
         final number = match.group(1)!;
 
         // Skip acceptable numbers and array indices
         if (acceptableNumbers.contains(number)) continue;
-        if (line.contains('[$number]')) continue; // Array access
-        if (line.contains('Duration(')) {
+        if (codeOnly.contains('[$number]')) continue; // Array access
+        if (codeOnly.contains('Duration(')) {
           continue; // Duration is self-documenting
         }
 
         // Check if number is in a const declaration (acceptable)
-        if (line.contains('const') && line.contains('=')) continue;
+        if (codeOnly.contains('const') && codeOnly.contains('=')) continue;
 
         issues.add(QualityIssue(
           type: IssueType.magicNumber,
@@ -236,15 +247,14 @@ class CodeQualityAnalyzer {
         }
       }
 
-      // Check for public methods/functions
-      if ((line.contains('Future') ||
-              line.contains('void') ||
-              line.contains('String') ||
-              line.contains('int')) &&
-          line.contains('(') &&
-          !line.contains('_') &&
+      // Check for top-level/class-level public method declarations (avoid
+      // matching local variable assignments or expressions like `int.parse`).
+      final publicMethodPattern = RegExp(
+        r'^(?:static\s+)?(?:Future<[^>]+>|Future|void|String|int|double|bool)\s+[a-z][a-zA-Z0-9_]*\s*\(',
+      );
+      if (publicMethodPattern.hasMatch(line) &&
           !line.contains('override') &&
-          !line.contains('=')) {
+          !(i > 0 && lines[i - 1].trim() == '@override')) {
         // Look for doc comment
         if (i == 0 || !lines[i - 1].trim().startsWith('///')) {
           issues.add(QualityIssue(
@@ -460,5 +470,23 @@ class CodeQualityAnalyzer {
     }
 
     return issues;
+  }
+
+  /// Checks whether the given 1-based [lineNumber] or its preceding line has a
+  /// `// ignore:` directive matching [ruleName] or `all`.
+  bool _isLineIgnored(List<String> lines, int lineNumber, String ruleName) {
+    final idx = lineNumber - 1;
+    if (idx < 0 || idx >= lines.length) return false;
+    final candidates = [
+      lines[idx],
+      if (idx > 0) lines[idx - 1],
+    ];
+    for (final candidate in candidates) {
+      if (candidate.contains('// ignore:') &&
+          (candidate.contains(ruleName) || candidate.contains('all'))) {
+        return true;
+      }
+    }
+    return false;
   }
 }

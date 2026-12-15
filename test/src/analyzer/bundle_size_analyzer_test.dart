@@ -137,6 +137,39 @@ class MyApp extends StatelessWidget {
 
       expect(unusedSuggestions, isNotEmpty);
     });
+
+    test('protects assets referenced in tests or dynamic interpolation',
+        () async {
+      final assetsDir = Directory('${tempDir.path}/assets/icons');
+      await assetsDir.create(recursive: true);
+
+      final dynamicIcon = File('${tempDir.path}/assets/icons/home.png');
+      await dynamicIcon.writeAsBytes(List.filled(1024, 0));
+
+      final testAsset = File('${tempDir.path}/assets/icons/test_only.png');
+      await testAsset.writeAsBytes(List.filled(1024, 0));
+
+      final libDir = Directory('${tempDir.path}/lib');
+      await libDir.create();
+      await File('${tempDir.path}/lib/main.dart').writeAsString(
+        r"String iconPath(String name) => 'assets/icons/$name.png';",
+      );
+
+      final testDir = Directory('${tempDir.path}/test');
+      await testDir.create();
+      await File('${tempDir.path}/test/widget_test.dart').writeAsString(
+        "const fixture = 'assets/icons/test_only.png';",
+      );
+
+      await Directory('${tempDir.path}/build').create();
+
+      final analyzer = BundleSizeAnalyzer(projectPath: tempDir.path);
+      final report = await analyzer.analyze();
+
+      final unusedSuggestions =
+          report.suggestions.where((s) => s.title.contains('unused')).toList();
+      expect(unusedSuggestions, isEmpty);
+    });
   });
 
   group('BundleSizeReport', () {

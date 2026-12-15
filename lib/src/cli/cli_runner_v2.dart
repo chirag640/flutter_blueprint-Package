@@ -290,6 +290,9 @@ class CliRunnerV2 {
     _logger.info('flutter_blueprint - Smart Flutter scaffolding CLI\n');
     _logger.info('Usage: flutter_blueprint <command> [arguments]\n');
     _registry.printHelp();
+    _logger.info(
+      '  add feature   Add a new clean-architecture feature to an existing project',
+    );
     _logger.info('');
     _logger.info(
         'Run "flutter_blueprint <command> --help" for command-specific help.');

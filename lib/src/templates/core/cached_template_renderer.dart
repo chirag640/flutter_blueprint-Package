@@ -100,6 +100,7 @@ class CachedTemplateRenderer implements ITemplateRenderer {
       'includeSocialAuth': config.includeSocialAuth,
       'includeThemeMode': config.includeThemeMode,
       'includeAccessibility': config.includeAccessibility,
+      'extraPackages': config.extraPackages,
       'apiConfig': {
         'successKey': config.apiConfig.successKey,
         'successValue': config.apiConfig.successValue,
