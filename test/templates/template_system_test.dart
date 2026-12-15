@@ -180,7 +180,10 @@ void main() {
       expect(code, contains('Dio'));
       expect(code, contains('get<T>'));
       expect(code, contains('post<T>'));
-      expect(code, contains(r"RegExp(r'\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b')"));
+      expect(
+        code,
+        contains(r"RegExp(r'\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b')"),
+      );
       expect(code, contains('options.uri'));
     });
 

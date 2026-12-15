@@ -309,8 +309,7 @@ class InputValidator {
       '/proc',
     ];
     for (final prefix in posixSystemPrefixes) {
-      if (lowerNormalized == prefix ||
-          lowerNormalized.startsWith('$prefix/')) {
+      if (lowerNormalized == prefix || lowerNormalized.startsWith('$prefix/')) {
         throw ArgumentError(
           'Cannot create project in system directory: ${prefix.substring(1)}',
         );
@@ -318,8 +317,7 @@ class InputValidator {
     }
 
     // Windows system directories (drive-agnostic check at root level)
-    final withoutDrive =
-        lowerNormalized.replaceFirst(RegExp(r'^[a-z]:'), '');
+    final withoutDrive = lowerNormalized.replaceFirst(RegExp(r'^[a-z]:'), '');
     const windowsSystemPrefixes = [
       '/windows',
       '/program files',

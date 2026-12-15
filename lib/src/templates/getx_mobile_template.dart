@@ -645,9 +645,9 @@ String _pubspec(BlueprintConfig config) {
     buffer.writeln('  mocktail: ^1.0.3');
   }
 
-  if (config.includeHive) {
-    buffer.writeln('  hive_generator: ^2.0.1');
-  }
+  // Note: Hive templates use JSON serialization via hive_flutter directly and do
+  // not require hive_generator (which pins legacy build ^2.0.0 / source_gen
+  // ^1.0.0 and conflicts with freezed ^3.2.2 and ferry_generator).
 
   if (config.includeGraphql && config.graphqlClient == GraphqlClient.ferry) {
     buffer.writeln(

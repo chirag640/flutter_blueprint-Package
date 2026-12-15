@@ -111,7 +111,7 @@ class ShareCommandV2 extends BaseCommand {
     return const Result.success(CommandResult.ok());
   }
 
-  /// Captures the current project's `blueprint.yaml` into a reusable shared config.
+  /// Captures the current project's `blueprint.yaml` into a shared config.
   Future<Result<CommandResult, CommandError>> _handleConfig(
     ConfigRepository repository,
     List<String> args,
@@ -125,7 +125,9 @@ class ShareCommandV2 extends BaseCommand {
     }
 
     final configName = args.first;
-    final manifestFile = File(p.join(context.workingDirectory, 'blueprint.yaml'));
+    final manifestFile = File(
+      p.join(context.workingDirectory, 'blueprint.yaml'),
+    );
     if (!await manifestFile.exists()) {
       return Result.failure(
         CommandError(
@@ -144,7 +146,8 @@ class ShareCommandV2 extends BaseCommand {
       name: configName,
       version: '1.0.0',
       author: cfg.aiOwner,
-      description: 'Shared blueprint configuration extracted from ${cfg.appName}',
+      description:
+          'Shared blueprint configuration extracted from ${cfg.appName}',
       defaults: SharedConfigDefaults(
         stateManagement: cfg.stateManagement,
         platforms: cfg.platforms,

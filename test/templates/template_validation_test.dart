@@ -187,6 +187,29 @@ void main() {
             reason: 'pubspec should include get package for GetX');
       });
 
+      test('pubspec omits legacy hive_generator to avoid codegen conflicts',
+          () {
+        final getxHiveFerryConfig = BlueprintConfig(
+          appName: 'getx_hive_ferry',
+          stateManagement: StateManagement.getx,
+          platforms: [TargetPlatform.mobile],
+          includeTheme: false,
+          includeLocalization: false,
+          includeEnv: false,
+          includeApi: false,
+          includeTests: false,
+          includeHive: true,
+          graphqlClient: GraphqlClient.ferry,
+        );
+        final bundle = buildGetxMobileBundle();
+        final pubspecFile =
+            bundle.files.firstWhere((f) => f.path.contains('pubspec.yaml'));
+        final content = pubspecFile.build(getxHiveFerryConfig);
+        expect(content, contains('hive_flutter:'));
+        expect(content, contains('ferry_generator:'));
+        expect(content, isNot(contains('hive_generator:')));
+      });
+
       test('includes GetX routing file (app_pages)', () {
         final bundle = buildGetxMobileBundle();
         final paths = bundle.files.map((f) => f.path).toList();

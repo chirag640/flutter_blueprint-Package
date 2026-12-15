@@ -116,7 +116,9 @@ class AnalyzeCommandV2 extends BaseCommand {
       }
 
       if (jsonOutput) {
-        context.logger.info(const JsonEncoder.withIndent('  ').convert(jsonReport));
+        context.logger.info(
+          const JsonEncoder.withIndent('  ').convert(jsonReport),
+        );
       }
 
       if (qualityResult != null) {
