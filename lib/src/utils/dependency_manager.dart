@@ -57,7 +57,7 @@ class DependencyManager {
       final request = await _httpClient.getUrl(url);
 
       // Set timeout and accurate package User-Agent to avoid hanging
-      request.headers.set('User-Agent', 'flutter_blueprint/3.0.0');
+      request.headers.set('User-Agent', 'flutter_blueprint/3.1.0');
 
       final response = await request.close().timeout(
             const Duration(seconds: 10),

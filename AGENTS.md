@@ -1,6 +1,6 @@
 # AGENTS.md — Engineering Standards & Multi-Agent Governance
 
-> **Repository:** `flutter_blueprint` (v3.0.0) — Enterprise Flutter CLI scaffolding & analysis package (`Dart >=3.5.0 <4.0.0`).
+> **Repository:** `flutter_blueprint` (v3.1.0) — Enterprise Flutter CLI scaffolding & analysis package (`Dart >=3.5.0 <4.0.0`).
 > **Scope:** Applies to all human contributors and AI coding agents operating on this repository.
 
 ---

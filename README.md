@@ -11,18 +11,18 @@
 
 > **📱 Note:** CLI runs on desktop (Windows/Linux/macOS) to **generate** Flutter projects that support **all platforms** (Android, iOS, Web, Desktop).
 
-## 🎉 What's New in v3.0
+## 🎉 What's New in v3.1
 
 **Latest release highlights:**
 
-| Enhancement                      | Description                                                        |
-| -------------------------------- | ------------------------------------------------------------------ |
-| 🩺 **Doctor Command**            | `analyze`, `pub outdated`, and `fix --dry-run` with an action plan |
-| 🛡️ **Release Security Preset**   | Obfuscation, split debug symbols, and symbolication workflow docs  |
-| 🔐 **Compliance Modernization**  | MASVS control-group checklist with MASWE-oriented mappings         |
-| 📈 **Observability Baseline**    | Sentry release/environment tagging scaffolding when selected       |
-| 🔄 **Dependency Guardrails**     | Dependabot + dependency drift workflow for GitHub CI               |
-| ✅ **Expanded Regression Tests** | Matrix-style generation tests covering high-risk combinations      |
+| Enhancement                      | Description                                                                   |
+| -------------------------------- | ----------------------------------------------------------------------------- |
+| 🧭 **`go_router` + Auth Guards** | `--router go_router` with `RouteNames`, `AuthRedirectGuard`, and deep links   |
+| 🎨 **Multi-Flavor Run Configs**  | `--flavors` for `main_{dev,staging,prod}.dart`, `config/*.json`, VS Code debug|
+| 🧬 **JSON-Inferred Features**    | `add feature --model-json <file.json> [--freezed]` + auto unit tests & DI     |
+| 🔄 **Safe `upgrade` / `sync`**   | Sync CI, security hardening, and AI governance without touching feature code  |
+| ⚡ **Fast `init` Presets**       | `--preset quick\|standard\|enterprise`, `--output`, `--force`, `--yes`, `--no-pub` |
+| 🩺 **Doctor & Compliance v3**    | `doctor` diagnostics, MASVS v2 mappings, Sentry baseline, Dependabot          |
 
 See [CHANGELOG.md](./CHANGELOG.md) for complete details.
 
@@ -44,8 +44,17 @@ dart pub global activate flutter_blueprint
 # Interactive wizard (recommended)
 flutter_blueprint init
 
-# Quick mode with options
-flutter_blueprint init my_app --state riverpod --api --theme --tests
+# Quick mode with options & presets
+flutter_blueprint init my_app --preset standard --router go_router --flavors -y
+
+# Scaffold into a custom folder or overwrite an existing one
+flutter_blueprint init my_app -o apps/mobile --force --no-pub
+
+# Add a typed clean-architecture feature from a JSON sample + unit tests
+flutter_blueprint add feature orders --api --model-json order.json
+
+# Safely sync CI workflows, security hardening & AI rules in an existing project
+flutter_blueprint upgrade --all --dry-run
 ```
 
 ## ✨ Key Features

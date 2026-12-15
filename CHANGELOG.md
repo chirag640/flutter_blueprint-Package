@@ -1,5 +1,45 @@
 # Changelog
 
+## 3.1.0
+
+**Composable Routing (`go_router`), Multi-Flavor Workflows, Smart Feature Codegen & Safe `upgrade` Sync** 🚀
+
+### ✨ Added
+
+- **Declarative Routing Strategy (`--router navigator|go_router|getx`)**:
+  - New `RoutingStrategy` option on `BlueprintConfig`, `SharedBlueprintConfig`, `InitCommand`, and `CachedTemplateRenderer`.
+  - Scaffolds `RouteNames`, reactive `AuthRedirectGuard`, `GoRouter` config (`AppRouter.router`), `MaterialApp.router` / `GetMaterialApp.router`, and `go_router` dependency injection across supported state managers.
+- **Multi-Flavor & IDE Run Configs (`--flavors`)**:
+  - Scaffolds `lib/core/config/app_flavor.dart`, `lib/main_dev.dart`, `lib/main_staging.dart`, `lib/main_prod.dart`, `config/{dev,staging,prod}.json`, and `.vscode/launch.json` wired to `--dart-define-from-file`.
+- **CLI Productivity & Overwrite Controls (`init`)**:
+  - Added `--preset quick|standard|enterprise`, `--output` (`-o`), `--force` (`-f`), `--yes` (`-y`), `--no-pub`, plus a streamlined 3-step Quick Start interactive wizard.
+- **Upgraded `add feature` Command & `FeatureGenerator`**:
+  - `--model-json <file.json>` + `--freezed` to infer typed `Equatable` entities and `fromJson`/`toJson`/`copyWith` or `@freezed` models from sample JSON payloads (`JsonModelGenerator`).
+  - Auto-generates feature unit tests (`test/features/<name>/data/models/*_model_test.dart` and `domain/usecases/get_*_list_test.dart`) controlled via `--tests` / `includeTests`.
+  - Aligns `RemoteDataSourceImpl` with `ApiConfig` (`nestedDataPath` / `dataKey`), wires Riverpod data/repository providers automatically, and supports idempotent `GoRoute` + `RouteNames` insertion.
+- **New `upgrade` Command (alias: `sync`)**:
+  - Reads `blueprint.yaml` and selectively updates CI workflows (`--ci`), security config / release scripts / MASVS checklist (`--security`), and AI governance rules (`--governance` / `--all`) with `--dry-run`, while strictly preserving `lib/features/**`, `lib/main.dart`, and `pubspec.yaml`.
+- **Composable Feature Overlays (`FeatureOverlayBuilder`)**:
+  - Wired WebSocket, Push Notifications, Media, Maps, Social Auth, Theme Mode, Hive, Pagination, Analytics, Accessibility, GraphQL, and shared `extraPackages` uniformly across Mobile, Web, Desktop, and Universal templates.
+- **CI Smoke Matrix (`.github/workflows/ci.yml`)**:
+  - Added `generated-project-smoke` Flutter matrix validating `flutter pub get`, conditional `build_runner`, `flutter analyze`, and `flutter test` across `provider`, `riverpod + ferry + go_router`, `bloc + firebase + flavors`, `getx` full-featured, and `universal` web+mobile combinations.
+
+### 🐛 Fixed
+
+- **Generated Pubspec Dependency Conflict**: Removed incompatible `hive_generator: ^2.0.1` from generated templates so `freezed` and `ferry_generator` resolve cleanly with `source_gen` / `build` (`>=3.0.0`).
+- **TLS Certificate Pinning Placeholder**: Updated `SharedComponents.securityConfig` pinning helper (`SecurityConfig`) with valid SHA-256 format (`cert.sha256` normalization).
+- **Safe Refactoring Backups (`AutoRefactoringTool`)**: Added real timestamped `.blueprint_backup/` snapshots before refactoring edits, safe leaf `const` insertion, and non-destructive Riverpod migration diagnostics.
+- **`SharedBlueprintConfig` Round-Tripping**: Preserved all `BlueprintConfig` feature flags, `apiConfig`, `routingStrategy`, `includeFlavors`, and `requiredPackages` across save/export/import/init flows.
+- **CLI & Path Edge Cases**: Fixed `CliRunnerV2` `analyze --all --json` forwarding, `VersionReader` fallback resolution inside `dart test` isolates, `InputValidator.validateTargetDirectory` root `/` rejection, and synchronized package version constants.
+
+---
+
+## 3.0.1
+
+- Maintenance version bump prior to 3.1.0 feature release (see `3.1.0` for consolidated changelog).
+
+---
+
 ## 3.0.0
 
 **Release Safety + Doctor + Compliance Modernization** 🛡️
